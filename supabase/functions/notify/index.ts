@@ -35,7 +35,7 @@ async function canauxActifs(): Promise<Array<Record<string, unknown>>> {
     const l = await r.json();
     const contact = Array.isArray(l) && l[0] ? l[0].contact : [];
     if (!Array.isArray(contact)) return [];
-    return contact.filter((c: any) => c && c.actif && c.valeur && String(c.valeur).length);
+    return contact.filter((c: any) => c && c.famille === "notif" && c.actif && c.valeur && String(c.valeur).length);
   } catch (e) {
     console.error("Lecture des canaux impossible", e);
     return [];
@@ -162,13 +162,24 @@ Deno.serve(async (req: Request) => {
   let texte = "";
 
   if (type === "nouvelle_commande" || type === "INSERT") {
+    // Ne prévient la boutique que si Telegram est réellement rempli
+    // et activé dans les réglages. Un canal éteint reste silencieux.
+    const canaux = await canauxActifs();
+    const telegramActif = canaux.some((c: any) =>
+      c.cle === "telegram" && c.type === "telegram"
+    );
+    if (!telegramActif) {
+      return new Response(JSON.stringify({ ok: true, ignore: true, raison: "telegram_inactif" }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     texte =
       `🧾 <b>Nouvelle commande ${echapper(ligne.ref)}</b>\n\n` +
       `👤 ${echapper(ligne.client_nom)}\n` +
       `📞 ${echapper(ligne.client_tel)}\n` +
       `📍 ${echapper(ligne.adresse)}` +
       (ligne.ville ? `, ${echapper(ligne.code_postal)} ${echapper(ligne.ville)}` : "") +
-      `\n🚚 ${ligne.mode === "retrait" ? "Retrait boutique" : "Livraison"}` +
+      `\n🚚 ${ligne.mode === "meetup" || ligne.mode === "retrait" ? "Meet-up / retrait" : (ligne.mode === "envoi" ? "Envoi de colis" : "Livraison")}` +
       (ligne.creneau ? ` · ${echapper(ligne.creneau)}` : "") +
       `\n\n${lignes(ligne.articles)}\n\n` +
       `💶 <b>${euros(ligne.total)}</b> (port ${euros(ligne.frais)})\n` +
