@@ -1,0 +1,4 @@
+Racine du site de la boutique CORNER69.
+
+Ce fichier force un redeploiement GitHub Pages a chaque modification :
+la boutique est publiee depuis le dossier docs/.
