@@ -1,0 +1,155 @@
+/* =========================================================
+   CORNER69 — STYLES DE L'ESPACE GESTION
+   Séparés de styles.css : la mini app cliente ne charge pas
+   ces règles, et l'espace gestion reste utilisable sur un
+   écran de téléphone, debout derrière un comptoir.
+   ========================================================= */
+
+.page--gestion{padding:14px 12px calc(var(--safe-bas) + 30px)}
+
+.g-logo{font-size:19px;font-weight:800;letter-spacing:-.4px;margin:0}
+.g-logo b{color:var(--c-accent)}
+.g-sous{font-size:11.5px;color:var(--c-doux);letter-spacing:.6px;text-transform:uppercase;font-weight:700}
+
+.g-connexion{padding:34px 0 10px;max-width:380px;margin:0 auto}
+.g-connexion .g-logo{text-align:center;margin-bottom:16px;font-size:24px}
+
+.g-tete{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+
+.g-onglets{
+  display:flex;gap:6px;overflow-x:auto;margin:0 0 16px;padding-bottom:2px;
+  scrollbar-width:none;
+}
+.g-onglets::-webkit-scrollbar{display:none}
+.g-onglet{
+  white-space:nowrap;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;
+  background:var(--c-carte);border:1px solid var(--c-bordure);color:var(--c-doux);
+}
+.g-onglet.actif{background:var(--c-accent);color:var(--c-accent-texte);border-color:transparent}
+
+.g-filtres{display:flex;gap:7px;overflow-x:auto;margin:0 0 14px;scrollbar-width:none}
+.g-filtres::-webkit-scrollbar{display:none}
+
+/* ---------------- Commandes ---------------- */
+.g-cmd{
+  background:var(--c-carte);border:1px solid var(--c-bordure);
+  border-radius:var(--r);padding:14px;margin:0 0 11px;
+}
+.g-cmd--finie{opacity:.62}
+.g-cmd__tete{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.g-cmd__ref{font-size:15px;font-weight:800;letter-spacing:.2px}
+.g-cmd__heure{font-size:11.5px;color:var(--c-doux);margin-left:7px}
+.g-cmd__total{font-size:16px;font-weight:800;color:var(--c-accent);white-space:nowrap}
+.g-cmd__etat{display:flex;align-items:center;gap:8px;margin:9px 0 0;flex-wrap:wrap}
+.g-cmd__puce{
+  background:color-mix(in srgb,var(--c-accent) 15%,transparent);
+  border:1px solid color-mix(in srgb,var(--c-accent) 32%,transparent);
+  border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;
+}
+.g-cmd__fin{
+  background:rgba(74,222,128,.14);border:1px solid rgba(74,222,128,.32);
+  border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;color:var(--c-ok);
+}
+.g-cmd__client{
+  font-size:13px;color:var(--c-doux);margin:11px 0 0;line-height:1.55;
+  padding-top:11px;border-top:1px solid var(--c-bordure);
+}
+.g-cmd__client b{color:var(--c-texte)}
+.g-cmd__client a{color:var(--c-accent);text-decoration:none}
+.g-cmd__articles{
+  font-size:12.5px;color:var(--c-doux);line-height:1.7;margin:9px 0 0;
+  background:var(--c-carte2);border-radius:var(--r-sm);padding:9px 11px;
+}
+.g-cmd__actions{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 0}
+.g-cmd__actions .btn{flex:1;min-width:104px}
+
+/* ---------------- Chiffres ---------------- */
+.g-chiffres{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media (min-width:560px){.g-chiffres{grid-template-columns:repeat(4,1fr)}}
+.g-chiffre{
+  background:var(--c-carte);border:1px solid var(--c-bordure);
+  border-radius:var(--r);padding:15px;
+}
+.g-chiffre b{display:block;font-size:21px;font-weight:800;letter-spacing:-.6px;color:var(--c-accent)}
+.g-chiffre span{font-size:11.5px;color:var(--c-doux);text-transform:uppercase;letter-spacing:.5px;font-weight:700}
+
+.g-hist{margin:0}
+.g-jour{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:6px 0;font-size:12.5px}
+.g-jour__d{color:var(--c-doux);font-variant-numeric:tabular-nums}
+.g-jour__barre{height:9px;border-radius:9px;background:var(--c-carte2);overflow:hidden}
+.g-jour__barre i{display:block;height:100%;background:var(--c-accent);border-radius:9px}
+.g-jour__v{color:var(--c-doux);white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* ---------------- Avis ---------------- */
+.g-avis{
+  background:var(--c-carte);border:1px solid var(--c-bordure);
+  border-radius:var(--r);padding:13px;margin:0 0 10px;
+}
+.g-avis__tete{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.g-avis__etoiles{color:var(--c-accent);font-size:12.5px;letter-spacing:1px;margin-left:6px}
+.g-avis__date{font-size:11.5px;color:var(--c-doux);white-space:nowrap}
+.g-avis__texte{font-size:13px;color:var(--c-doux);margin:8px 0 0}
+
+/* ---------------- Catalogue ---------------- */
+.g-prod{
+  display:grid;grid-template-columns:40px 1fr auto;gap:11px;align-items:center;
+  background:var(--c-carte);border:1px solid var(--c-bordure);
+  border-radius:var(--r);padding:11px 13px;margin:0 0 9px;
+}
+.g-prod__ico{font-size:22px;text-align:center}
+.g-prod__nom{font-size:13.5px;min-width:0}
+.g-prod__nom b{display:block;font-weight:700}
+.g-prod__meta{font-size:11.5px;color:var(--c-doux)}
+
+code{
+  background:var(--c-carte2);border-radius:5px;padding:1px 5px;
+  font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace;
+}
+
+/* ---------------- Applications de navigation ---------------- */
+.nav-apps{
+  margin:11px 0 0;padding-top:11px;border-top:1px solid var(--c-bordure);
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+}
+.nav-apps--tournee{
+  background:color-mix(in srgb,var(--c-accent) 10%,transparent);
+  border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);
+  border-radius:var(--r);padding:12px;margin:0 0 14px;
+}
+.nav-apps__titre{
+  font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;
+  color:var(--c-doux);width:100%;margin:0;
+}
+.nav-apps--tournee .nav-apps__titre{color:var(--c-texte);margin-bottom:3px}
+.nav-apps__aide{font-size:11.5px;color:var(--c-doux);width:100%;margin:4px 0 0}
+.nav-app{
+  display:inline-flex;align-items:center;gap:6px;
+  background:var(--c-carte2);border:1px solid var(--c-bordure);
+  border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:700;
+  text-decoration:none;color:var(--c-texte);
+}
+.nav-app:active{transform:scale(.97)}
+.nav-app__ico{font-size:15px}
+
+/* ---------------- Réglages du commerçant ---------------- */
+.r-bloc{
+  background:var(--c-carte);border:1px solid var(--c-bordure);
+  border-radius:var(--r);padding:15px;margin:0 0 12px;
+}
+.r-bloc--accent{border-color:color-mix(in srgb,var(--c-accent) 34%,transparent)}
+.r-titre{font-size:14px;font-weight:800;margin:0 0 5px;letter-spacing:-.2px}
+.r-aide{font-size:11.5px;color:var(--c-doux);margin:5px 0 0;line-height:1.5}
+.r-bloc .bloc-champ:last-child{margin-bottom:0}
+
+/* ---------------- Suite de gestion d'une commande ---------------- */
+.g-suite{
+  margin:11px 0 0;padding-top:11px;border-top:1px solid var(--c-bordure);
+}
+.g-suite .etiquette{margin-bottom:4px}
+.g-suite textarea{margin-bottom:9px}
+.g-consigne{
+  background:color-mix(in srgb,var(--c-accent) 11%,transparent);
+  border:1px solid color-mix(in srgb,var(--c-accent) 30%,transparent);
+  border-radius:var(--r-sm);padding:9px 11px;font-size:12.5px;
+  color:var(--c-texte);line-height:1.5;margin:9px 0 0;
+}
