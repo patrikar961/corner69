@@ -1,0 +1,299 @@
+/* =========================================================
+   CORNER69 — ESPACE LIVREUR
+   Ce que voit la personne qui livre : sa tournée du jour, les
+   commandes à emporter, les adresses, et un bouton par étape.
+
+   Différence avec la gestion : le livreur n'a PAS le mot de
+   passe de la boutique. Il a le sien, et il ne peut faire
+   qu'une chose : marquer les commandes « en route » ou
+   « livrée ». Il ne voit ni les chiffres, ni les clients des
+   autres jours, ni les prix d'achat.
+
+   Deux modes :
+   - en ligne  : les commandes arrivent de Supabase, et chaque
+     étape part en base (le client est prévenu sur Telegram).
+   - démo      : les commandes passées dans ce navigateur
+     apparaissent, l'avancement reste local.
+   ========================================================= */
+(function () {
+  "use strict";
+
+  var API = window.Corner69API || { enLigne: false };
+  var CLE_MDP = "corner69.livreur.mdp";
+  var CLE_DEMO = "corner69.commandes.demo";
+  var ETAT = { commandes: [], onglet: "tournee", finies: 0 };
+
+  function $(s, c) { return (c || document).querySelector(s); }
+  function $$(s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); }
+  function euros(n) {
+    var v = Number(n);
+    if (!isFinite(v)) v = 0;
+    return v.toFixed(2).replace(".", ",") + " €";
+  }
+  function esc(v) {
+    return String(v === null || v === undefined ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function heure(iso) {
+    if (!iso) return "";
+    try { return new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
+    catch (e) { return ""; }
+  }
+  function chiffres(s) { return String(s || "").replace(/\D/g, ""); }
+  function mdp() {
+    try { return sessionStorage.getItem(CLE_MDP) || ""; } catch (e) { return ""; }
+  }
+  function garderMdp(v) {
+    try { v ? sessionStorage.setItem(CLE_MDP, v) : sessionStorage.removeItem(CLE_MDP); } catch (e) {}
+  }
+  function lire(cle, defaut) {
+    try {
+      var v = localStorage.getItem(cle);
+      return v === null ? defaut : JSON.parse(v);
+    } catch (e) { return defaut; }
+  }
+
+  function dire(txt, genre) {
+    var zone = $("#messages");
+    var m = document.createElement("div");
+    m.className = "msg" + (genre ? " msg--" + genre : "");
+    m.textContent = txt;
+    zone.appendChild(m);
+    setTimeout(function () {
+      m.style.transition = "opacity .25s ease";
+      m.style.opacity = "0";
+      setTimeout(function () { m.remove(); }, 2800);
+    }, 2600);
+  }
+
+  /* =======================================================
+     DONNÉES
+     ======================================================= */
+
+  /* --- Mode démo : les commandes de ce navigateur ---------- */
+  function commandesDemo() {
+    var loc = lire(CLE_DEMO, {}) || {};
+    return Object.keys(loc).map(function (ref) {
+      var e = loc[ref] || {};
+      return {
+        ref: ref,
+        etape: Number(e.etape || 0),
+        statut: Number(e.etape || 0) >= 4 ? "livree" : "en_cours",
+        client_nom: e.client_nom || "Client (démo)",
+        client_tel: e.client_tel || "",
+        adresse: e.adresse || "—",
+        code_postal: e.code_postal || "",
+        ville: e.ville || "",
+        creneau: e.creneau || "",
+        note: e.note || "",
+        total: Number(e.total || 0),
+        articles: e.articles || [],
+        cree_le: e.cree_le,
+        demo: true
+      };
+    }).sort(function (a, b) { return String(b.cree_le).localeCompare(String(a.cree_le)); });
+  }
+
+  function commandesEnLigne() {
+    return API.livreurTournee(mdp()).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.erreur) || "Accès refusé.");
+      return r.commandes || [];
+    });
+  }
+
+  /* =======================================================
+     CONNEXION
+     ======================================================= */
+  function rendreConnexion() {
+    $("#pile").innerHTML =
+      '<div class="g-connexion">' +
+        '<p class="g-logo">CORNER<b>69</b></p>' +
+        '<h1 class="titre" style="font-size:20px">Espace livreur</h1>' +
+        '<p class="plomb">Votre tournée du jour, les adresses et les étapes à valider.</p>' +
+        (API.enLigne ? '' :
+          '<div class="bandeau">Mode démonstration : les commandes passées dans ce navigateur ' +
+          'apparaissent ici. En ligne, la tournée vient de la base.</div>') +
+        (API.enLigne
+          ? '<div class="bloc-champ"><label class="etiquette" for="lMdp">Code livreur</label>' +
+            '<input class="champ" id="lMdp" type="password" inputmode="numeric" ' +
+              'autocomplete="off" placeholder="••••"></div>' +
+            '<button class="btn btn--accent btn--large" id="lEntrer" type="button">Entrer</button>'
+          : '<button class="btn btn--accent btn--large" id="lEntrer" type="button">Voir mes livraisons</button>') +
+      '</div>';
+
+    var b = $("#lEntrer");
+    var c = $("#lMdp");
+    if (c) c.addEventListener("keydown", function (e) { if (e.key === "Enter") entrer(); });
+    if (b) b.addEventListener("click", entrer);
+  }
+
+  function entrer() {
+    if (!API.enLigne) { charger(true); return; }
+    var v = ($("#lMdp") && $("#lMdp").value) || "";
+    if (!v) { dire("Entrez votre code.", "ko"); return; }
+    var b = $("#lEntrer");
+    if (b) { b.disabled = true; b.textContent = "Vérification…"; }
+    API.livreurVerifier(v).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.erreur) || "Code refusé.");
+      garderMdp(v);
+      charger(false);
+    }).catch(function (e) {
+      if (b) { b.disabled = false; b.textContent = "Entrer"; }
+      dire(e.message, "ko");
+    });
+  }
+
+  /* =======================================================
+     ÉCRAN
+     ======================================================= */
+  function charger(demoForce) {
+    $("#pile").innerHTML =
+      '<div class="g-tete">' +
+        '<div><p class="g-logo">CORNER<b>69</b></p>' +
+        '<span class="g-sous">Tournée</span></div>' +
+        '<button class="btn btn--fantome btn--mini" id="lQuitter" type="button">Quitter</button>' +
+      '</div>' +
+      '<div class="g-onglets">' +
+        '<button class="g-onglet actif" data-onglet="tournee" type="button">À livrer</button>' +
+        '<button class="g-onglet" data-onglet="finies" type="button">Livrées</button>' +
+      '</div>' +
+      '<div id="gCorps"><div class="squelette" style="height:140px"></div></div>';
+
+    $("#lQuitter").addEventListener("click", function () {
+      garderMdp("");
+      rendreConnexion();
+    });
+
+    if (!API.enLigne || demoForce) {
+      ETAT.commandes = commandesDemo();
+      rendre();
+      return;
+    }
+    commandesEnLigne().then(function (l) {
+      ETAT.commandes = l;
+      rendre();
+    }).catch(function (e) {
+      if (/mot de passe|code/i.test(e.message)) { garderMdp(""); rendreConnexion(); }
+      dire(e.message, "ko");
+      ETAT.commandes = [];
+      rendre();
+    });
+  }
+
+  function rendre() {
+    var enCours = ETAT.commandes.filter(function (c) { return Number(c.etape) < 4; });
+    var finies = ETAT.commandes.filter(function (c) { return Number(c.etape) >= 4; });
+    ETAT.finies = finies.length;
+
+    $$(".g-onglet").forEach(function (b) {
+      b.classList.toggle("actif", b.getAttribute("data-onglet") === ETAT.onglet);
+      if (b.getAttribute("data-onglet") === "tournee") b.textContent = "À livrer (" + enCours.length + ")";
+      if (b.getAttribute("data-onglet") === "finies") b.textContent = "Livrées (" + finies.length + ")";
+    });
+
+    var liste = ETAT.onglet === "tournee" ? enCours : finies;
+
+    $("#gCorps").innerHTML =
+      (ETAT.onglet === "tournee" && enCours.length && window.Corner69Nav
+        ? window.Corner69Nav.tournee(enCours.map(function (c) {
+            return [c.adresse, c.code_postal, c.ville].filter(Boolean).join(" ");
+          }))
+        : "") +
+      (liste.length
+        ? liste.map(carte).join("")
+        : '<div class="vide"><p class="vide__ico">' + (ETAT.onglet === "tournee" ? "🛵" : "✅") + '</p>' +
+          '<p>' + (ETAT.onglet === "tournee" ? "Rien à livrer pour l'instant." : "Aucune livraison terminée.") + '</p></div>');
+  }
+
+  function carte(c) {
+    var i = Number(c.etape || 0);
+    var adresse = [c.adresse, c.code_postal, c.ville].filter(Boolean).join(", ");
+    return '<article class="g-cmd' + (i >= 4 ? " g-cmd--finie" : "") + '">' +
+      '<div class="g-cmd__tete">' +
+        '<span><b class="g-cmd__ref">' + esc(c.ref) + '</b>' +
+        '<span class="g-cmd__heure">' + heure(c.cree_le) + '</span></span>' +
+        '<b class="g-cmd__total">' + euros(c.total) + '</b>' +
+      '</div>' +
+      '<div class="g-cmd__etat"><span class="g-cmd__puce">' + esc(pastille(i)) + '</span>' +
+        (c.creneau ? '<span class="g-cmd__heure">' + esc(c.creneau) + '</span>' : "") + '</div>' +
+      '<div class="g-cmd__client">' +
+        '<b>' + esc(c.client_nom) + '</b>' +
+        (chiffres(c.client_tel).length >= 9
+          ? ' · <a href="tel:' + esc(c.client_tel) + '">' + esc(c.client_tel) + '</a>'
+          : "") +
+        '<br>' + esc(adresse) +
+        (c.note ? '<br><i>« ' + esc(c.note) + ' »</i>' : "") +
+      '</div>' +
+      ((c.articles || []).length
+        ? '<div class="g-cmd__articles">' + c.articles.map(function (a) {
+            return a.qte + " × " + esc(a.nom);
+          }).join("<br>") + '</div>'
+        : "") +
+      (window.Corner69Nav ? window.Corner69Nav.boutons(c) : "") +
+      '<div class="g-cmd__actions">' +
+        (i < 3
+          ? '<button class="btn btn--fantome btn--mini" type="button" data-livre="' + esc(c.ref) + '" data-etape="3">Partir</button>'
+          : "") +
+        (i < 4
+          ? '<button class="btn btn--accent btn--mini" type="button" data-livre="' + esc(c.ref) + '" data-etape="4">Livrée ✓</button>'
+          : '<span class="g-cmd__fin">Livrée</span>') +
+      '</div>' +
+    '</article>';
+  }
+
+  function pastille(i) {
+    var e = ["🧾 Reçue", "📦 Prête", "🛵 En tournée", "🎯 En route", "✅ Livrée"];
+    return e[Math.max(0, Math.min(4, i))];
+  }
+
+  /* =======================================================
+     ACTIONS
+     ======================================================= */
+  function marquer(ref, etape) {
+    var c = null;
+    for (var i = 0; i < ETAT.commandes.length; i++) if (ETAT.commandes[i].ref === ref) c = ETAT.commandes[i];
+    if (!c) return;
+
+    if (c.demo || !API.enLigne) {
+      var loc = lire(CLE_DEMO, {}) || {};
+      if (loc[ref]) { loc[ref].etape = etape; }
+      else { loc[ref] = { etape: etape, cree_le: c.cree_le }; }
+      try { localStorage.setItem(CLE_DEMO, JSON.stringify(loc)); } catch (e) {}
+      c.etape = etape;
+      if (etape >= 4) ETAT.onglet = "finies";
+      rendre();
+      dire(ref + (etape >= 4 ? " livrée ✓" : " en route"), "ok");
+      return;
+    }
+
+    API.livreurMarquer(mdp(), ref, etape).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.erreur) || "Refusé.");
+      c.etape = Number(r.etape);
+      c.statut = r.statut;
+      if (c.etape >= 4) ETAT.onglet = "finies";
+      rendre();
+      dire(ref + (c.etape >= 4 ? " livrée ✓" : " en route"), "ok");
+    }).catch(function (e) { dire(e.message, "ko"); });
+  }
+
+  /* =======================================================
+     ÉVÉNEMENTS + DÉMARRAGE
+     ======================================================= */
+  document.addEventListener("click", function (e) {
+    var ong = e.target.closest("[data-onglet]");
+    if (ong) { ETAT.onglet = ong.getAttribute("data-onglet"); rendre(); return; }
+    var lv = e.target.closest("[data-livre]");
+    if (lv) { marquer(lv.getAttribute("data-livre"), Number(lv.getAttribute("data-etape"))); return; }
+  });
+
+  function demarrer() {
+    var theme = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.theme) || "nuit-cafe";
+    if (window.Corner69Theme) window.Corner69Theme.appliquer(theme);
+    if (API.enLigne && mdp()) charger(false);
+    else rendreConnexion();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
+  else demarrer();
+})();
