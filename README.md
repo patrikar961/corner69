@@ -14,6 +14,19 @@ Dans **Réglages → Style du catalogue**, le commerçant peut choisir parmi hui
 
 La présentation ne modifie jamais les produits, les catégories, les photos/vidéos, les prix, les stocks, les options ni le panier. Les huit modèles sont responsive et s'adaptent aux écrans mobiles, tablettes et ordinateurs.
 
+
+## V13 — démo multiboutique et identités par secteur
+
+Dans **Réglages → Profil de boutique**, le commerçant peut choisir parmi 18 secteurs : café/boissons, mode, beauté, bijoux, maison/décoration, alimentation, high-tech, sport, animaux, enfants, livres, artisanat, jardin, auto, loisirs, luxe, boutique généraliste et services. Chaque profil applique une palette, une composition de catalogue et des détails visuels adaptés (formes de cartes, densité, cadrage des photos et style du bandeau). Le commerçant peut ensuite personnaliser séparément la palette et les huit mises en page du catalogue.
+
+La palette passe à 49 couleurs, dont 22 nouvelles teintes sobres : ivoire, sable, lin, grège, argile, sauge, olive, bleu ardoise, rose poudré, graphite, cacao, etc. Les thèmes clairs basculent également les contrôles natifs en mode clair. Le profil de secteur est enregistré dans `reglages.infos.secteur`; la palette dans `reglages.theme` et la disposition dans `reglages.infos.catalogue_layout`.
+
+**Portée actuelle de la démo :** le sélecteur permet de simuler les identités visuelles de plusieurs métiers sur la boutique de démonstration. Les données du catalogue de démonstration restent communes. Le schéma Supabase de cette archive contient encore une seule ligne de réglages (`id = 'boutique'`) : ce n'est pas encore une isolation multi-tenant de plusieurs commerces en production. Une vraie plateforme multi-boutique nécessitera des identifiants `boutique_id` sur les données, des règles RLS par boutique et des comptes commerçants distincts.
+
+## V13 — Envois intégrés à Commandes
+
+Dans Gestion, « Envois » n'est plus un onglet principal. Il se trouve dans **Commandes**, comme sous-rubrique à côté de la liste des commandes. Les filtres et les étapes d'expédition existants sont conservés ; les colis restent séparés des tournées des livreurs locaux.
+
 ## Pages (une fois publié)
 
 Base : `https://patrikar961.github.io/corner69/`
