@@ -192,13 +192,14 @@
       <li><b>Remplir <code>app/config.js</code></b><span>L'URL du projet et la clé publishable, deux lignes. Le bandeau de la page passe alors au vert.</span></li>
       <li><b>Publier sur GitHub Pages</b><span>Le dossier <code>app/</code> est un site statique : aucune compilation.</span></li>
       <li><b>Créer le bot avec @BotFather</b><span><code>/newbot</code>, puis <code>/newapp</code> avec l'URL de la page. Vous avez votre mini app.</span></li>
-      <li><b>Déployer la fonction de notification</b><span>Le jeton Telegram part dans les secrets Supabase, jamais dans le dépôt.</span></li>
+      <li><b>Déployer la fonction de notification</b><span>Le jeton Telegram reste dans les secrets Supabase. Le commerçant renseigne ensuite son chat ID privé ou de groupe dans Réglages → Telegram.</span></li>
     </ol>
 
     <pre style="margin-top:26px"><code># 1. la fonction de notification
 supabase functions deploy notify --no-verify-jwt
 supabase secrets set TELEGRAM_TOKEN="8123456789:AAE..."
-supabase secrets set TELEGRAM_CHAT="-1001234567890"
+# TELEGRAM_CHAT est facultatif : destination de secours
+# Le commerçant renseigne son chat ID dans Réglages → Telegram
 
 # 2. changer le mot de passe de gestion (corner69 par défaut)
 select public.gestion_changer_mot_de_passe('corner69','votre-nouveau-mot-de-passe');</code></pre>
