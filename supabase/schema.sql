@@ -129,7 +129,7 @@ create table if not exists public.reglages (
   -- Tous VIDES et ÉTEINTS au départ : le commerçant remplit ce
   -- qu'il utilise et laisse le reste tel quel.
   contact   jsonb not null default '[]'::jsonb,
-  notif     jsonb not null default '[]'::jsonb,
+  notif     jsonb not null default '{}'::jsonb,
   -- Les moyens de paiement proposés, dans l'ordre, filtrés par
   -- mode de réception. Voir paiement.js côté page.
   paiement  jsonb not null default '{"especes":true,"crypto":true,"pcs":true,"virement":false}'::jsonb,
@@ -168,8 +168,8 @@ alter table public.reglages add column if not exists parrainage jsonb not null d
 -- si l'ancienne forme est encore là.
 update public.reglages set contact = '[]'::jsonb
  where id = 'boutique' and jsonb_typeof(contact) <> 'array';
-update public.reglages set notif = '[]'::jsonb
- where id = 'boutique' and jsonb_typeof(notif) <> 'array';
+update public.reglages set notif = '{}'::jsonb
+ where id = 'boutique' and jsonb_typeof(notif) <> 'object';
 -- Colonnes de paiement, pour une base déjà installée.
 alter table public.commandes add column if not exists paye_etat       text not null default 'attendu';
 alter table public.commandes add column if not exists paye_declare_le timestamptz;
@@ -978,7 +978,7 @@ begin
     'reglement', coalesce(r.reglement, '{}'::jsonb),
     'livraison', r.livraison, 'etapes', r.etapes, 'infos', r.infos,
     'contact', coalesce(r.contact, '[]'::jsonb),
-    'notif',   coalesce(r.notif,   '[]'::jsonb)
+    'notif',   coalesce(r.notif,   '{}'::jsonb)
   ));
 end $$;
 
@@ -1008,6 +1008,7 @@ begin
     -- Les canaux sont une liste complète : on remplace pour éviter
     -- les doublons lors d'un nouvel enregistrement des coordonnées.
     contact  = case when jsonb_typeof(p_contact) = 'array' then p_contact else contact end,
+    notif    = case when jsonb_typeof(p_notif) = 'object' then p_notif else notif end,
     livraison= coalesce(livraison, '{}'::jsonb) || coalesce(p_livraison, '{}'::jsonb),
     infos    = coalesce(infos, '{}'::jsonb)   || coalesce(p_infos, '{}'::jsonb),
     zone     = coalesce(nullif(p_livraison->>'zone',''), zone)
@@ -1060,6 +1061,15 @@ begin
     end if;
   end loop;
 
+  if coalesce(p_telegram,'') <> '' and not exists (
+    select 1 from jsonb_array_elements(canaux) x
+    where x->>'cle' = 'telegram' and coalesce((x->>'actif')::boolean,false)
+  ) then
+    verdicts := verdicts || jsonb_build_array(jsonb_build_object(
+      'cle','telegram','nom','Telegram','etat',case when hook <> '' then 'parti' else 'echec' end,
+      'message',case when hook <> '' then 'test transmis au service Telegram' else 'URL du service de notification non configurée' end));
+  end if;
+
   if hook <> '' then
     begin
       perform net.http_post(
@@ -1068,6 +1078,7 @@ begin
         body    := jsonb_build_object('type','test',
                                       'whatsapp',p_whatsapp,
                                       'telegram',p_telegram,
+                                      'telegram_chat_id',p_telegram,
                                       'email',p_email)
       );
     exception when others then
