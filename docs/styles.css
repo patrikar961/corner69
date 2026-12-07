@@ -175,12 +175,13 @@ img{max-width:100%;display:block}
 @media (min-width:520px){.produits{grid-template-columns:repeat(3,1fr)}}
 
 .carte{
-  background:var(--c-carte);border:1px solid var(--c-bordure);border-radius:var(--r);
+  position:relative;background:var(--c-carte);border:1px solid var(--c-bordure);border-radius:var(--r);
   overflow:hidden;text-align:left;display:flex;flex-direction:column;
-  transition:transform .14s ease,border-color .14s ease;
-  width:100%;padding:0;
+  transition:transform .14s ease,border-color .14s ease;min-width:0;
 }
-.carte:active{transform:scale(.975);border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}
+.carte:active{transform:scale(.985);border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}
+.carte__ouvrir{display:flex;flex-direction:column;align-items:stretch;text-align:left;width:100%;min-width:0;padding:0;background:transparent;color:inherit;border:0;font:inherit;cursor:pointer}
+.carte__ouvrir:focus-visible,.mini-plus:focus-visible{outline:2px solid var(--c-accent);outline-offset:-3px}
 .carte__media{
   aspect-ratio:4/3;display:grid;place-items:center;font-size:44px;position:relative;
   background:
@@ -198,15 +199,16 @@ img{max-width:100%;display:block}
 .carte__rayon{font-size:10px;letter-spacing:.7px;text-transform:uppercase;color:var(--c-doux);font-weight:700}
 .carte__nom{font-size:13.5px;font-weight:700;line-height:1.25;margin:0}
 .carte__format{font-size:11.5px;color:var(--c-doux)}
-.carte__bas{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:7px}
+.carte__bas{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:7px;padding-right:42px}
 .prix{font-weight:800;font-size:15px;letter-spacing:-.2px}
 .prix--barre{color:var(--c-doux);text-decoration:line-through;font-weight:600;font-size:12.5px;margin-right:5px}
 .note{font-size:11.5px;color:var(--c-doux);white-space:nowrap}
 .note i{color:var(--c-accent);font-style:normal}
 
 .mini-plus{
-  width:32px;height:32px;border-radius:10px;background:var(--c-accent);color:var(--c-accent-texte);
-  display:grid;place-items:center;font-size:19px;font-weight:700;flex:0 0 auto;
+  position:absolute;right:11px;bottom:11px;width:32px;height:32px;border:0;border-radius:10px;
+  background:var(--c-accent);color:var(--c-accent-texte);display:grid;place-items:center;
+  font-size:19px;font-weight:700;cursor:pointer;flex:0 0 auto;
 }
 .mini-plus[disabled]{background:var(--c-carte2);color:var(--c-doux)}
 

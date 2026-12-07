@@ -121,8 +121,7 @@
     },
 
     reglages: function () {
-      return table(C.db.tables.reglages, "select=*&id=eq.boutique&limit=1")
-        .then(function (lignes) { return objet(lignes); });
+      return rpc(C.db.rpc.reglages, {}).then(objet);
     },
 
     avis: function () {
@@ -150,7 +149,8 @@
         p_frais: c.frais,
         p_total: c.total,
         p_paiement: c.paiement || "especes",
-        p_code_parrain: c.codeParrain || ""
+        p_code_parrain: c.codeParrain || "",
+        p_canal_contact: c.contact || ""
       };
       /* le client Telegram est envoyé par le WebView, jamais
          deviné par le serveur */
@@ -158,8 +158,8 @@
       return rpc(C.db.rpc.creerCommande, p).then(objet);
     },
 
-    suivre: function (ref) {
-      return rpc(C.db.rpc.suivre, { p_ref: ref }).then(objet);
+    suivre: function (ref, jetonSuivi) {
+      return rpc(C.db.rpc.suivre, { p_ref: ref, p_jeton: jetonSuivi || "" }).then(objet);
     },
 
     completer: function (ref, jetonSuivi, complement) {
@@ -223,6 +223,31 @@
       }).then(objet);
     },
 
+    gestionLivreurs: function (mdp) {
+      return rpc(C.db.rpc.gestionLivreurs, { p_mot_de_passe: mdp }).then(objet);
+    },
+    gestionLivreurEcrire: function (mdp, code, nom, actif) {
+      return rpc(C.db.rpc.gestionLivreurEcrire, {
+        p_mot_de_passe: mdp, p_code: code, p_nom: nom, p_actif: actif !== false
+      }).then(objet);
+    },
+    gestionLivreurSupprimer: function (mdp, code) {
+      return rpc(C.db.rpc.gestionLivreurSupprimer, { p_mot_de_passe: mdp, p_code: code }).then(objet);
+    },
+    gestionAssignerLivreur: function (mdp, ref, code) {
+      return rpc(C.db.rpc.gestionAssignerLivreur, { p_mot_de_passe: mdp, p_ref: ref, p_code: code || "" }).then(objet);
+    },
+    gestionCommandeDetails: function (mdp, ref, vehicule, message) {
+      return rpc(C.db.rpc.gestionCommandeDetails, {
+        p_mot_de_passe: mdp, p_ref: ref,
+        p_vehicule: vehicule === undefined ? null : vehicule,
+        p_message: message === undefined ? null : message
+      }).then(objet);
+    },
+    gestionOrdonnerLivreur: function (mdp, ref, sens) {
+      return rpc(C.db.rpc.gestionOrdonnerLivreur, { p_mot_de_passe: mdp, p_ref: ref, p_sens: sens }).then(objet);
+    },
+
     gestionProduitActif: function (mdp, id, actif) {
       return rpc(C.db.rpc.gestionProduitActif, {
         p_mot_de_passe: mdp, p_id: id, p_actif: actif
@@ -269,28 +294,6 @@
     changerMotDePasse: function (ancien, nouveau) {
       return rpc(C.db.rpc.changerMdp, {
         p_ancien: ancien, p_nouveau: nouveau
-      }).then(objet);
-    },
-
-    /* --- Notifications ------------------------------------------
-       Prêtes à brancher : appelées seulement quand la boutique est
-       reliée à Supabase. En démonstration, app.js les contourne et
-       ouvre WhatsApp ou Telegram directement. */
-    notifierCommande: function (commande, texte) {
-      if (!vif(C.db.rpc.notifierCommande)) return Promise.resolve(null);
-      return rpc(C.db.rpc.notifierCommande, {
-        p_ref: commande.ref,
-        p_texte: texte || ""
-      }).then(objet);
-    },
-
-    notifierClient: function (commande, cible, texte, canal) {
-      if (!vif(C.db.rpc.notifierClient)) return Promise.resolve(null);
-      return rpc(C.db.rpc.notifierClient, {
-        p_ref: commande.ref,
-        p_cible: cible || "",
-        p_texte: texte || "",
-        p_canal: canal || ""
       }).then(objet);
     },
 

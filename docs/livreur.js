@@ -79,10 +79,12 @@
   function mesCommandes(liste, monCode) {
     var a = {};
     try { a = JSON.parse(localStorage.getItem("corner69.assignations")) || {}; } catch (e) {}
-    var assignees = liste.filter(function (c) { return a[c.ref] === monCode; });
-    if (assignees.length) return assignees;
-    var libres = liste.filter(function (c) { return !a[c.ref]; });
-    return libres.length ? libres : liste;
+    var auMoinsUneAssignation = liste.some(function (c) { return !!a[c.ref]; });
+    /* En mode vierge, tout reste visible pour permettre une première
+       démonstration. Dès qu'une tournée est répartie, chacun ne voit
+       strictement que les commandes qui lui sont attribuées. */
+    if (!auMoinsUneAssignation) return liste;
+    return liste.filter(function (c) { return a[c.ref] === monCode; });
   }
 
   function commandesDemo() {
@@ -122,6 +124,10 @@
   /* L'ordre de la tournée est celui du commerçant, pas celui des
      dates : il range ses courses comme il veut. */
   function ordonner(liste) {
+    if (API.enLigne) return liste.slice().sort(function (a, b) {
+      return (Number(a.ordre_tournee || 0) - Number(b.ordre_tournee || 0)) ||
+        String(a.cree_le || "").localeCompare(String(b.cree_le || ""));
+    });
     var ordre = {};
     try { ordre = JSON.parse(localStorage.getItem("corner69.ordre.tournee")) || {}; } catch (e) {}
     return liste.slice().sort(function (a, b) {
@@ -156,7 +162,7 @@
           'le client le verra dans son suivi.</div>') +
         '<div class="bloc-champ"><label class="etiquette" for="lMdp">Code livreur</label>' +
           '<input class="champ" id="lMdp" type="password" inputmode="numeric" ' +
-            'autocomplete="off" placeholder="••••"></div>' +
+            'autocomplete="off" placeholder="••••••••"></div>' +
         '<button class="btn btn--accent btn--large" id="lEntrer" type="button">Entrer</button>' +
         (API.enLigne ? '' :
           '<p class="plomb" style="margin-top:12px;font-size:12px;text-align:center">' +
@@ -172,8 +178,13 @@
   function entrer() {
     var v = ($("#lMdp") && $("#lMdp").value) || "";
     if (!API.enLigne) {
-      if (String(v).trim() !== DEMO_CODE) { dire("Code refusé.", "ko"); return; }
-      garderMdp(v);
+      var code = String(v).trim();
+      var roster = lire("corner69.livreurs.perso", null) || [
+        { code: DEMO_CODE, nom: "Livreur", actif: true }
+      ];
+      var livreur = roster.filter(function (x) { return x && String(x.code) === code && x.actif !== false; })[0];
+      if (!livreur) { dire("Code livreur refusé ou désactivé.", "ko"); return; }
+      garderMdp(code);
       charger(true);
       return;
     }
@@ -217,7 +228,7 @@
       return;
     }
     commandesEnLigne().then(function (l) {
-      ETAT.commandes = mesCommandes(l, mdp());
+      ETAT.commandes = l;
       rendre();
     }).catch(function (e) {
       if (/mot de passe|code/i.test(e.message)) { garderMdp(""); rendreConnexion(); }
@@ -306,12 +317,13 @@
         : "") +
       (window.Corner69Nav ? window.Corner69Nav.boutons(c) : "") +
       '<div class="g-cmd__actions">' +
-        (i < 3
-          ? '<button class="btn btn--fantome btn--mini" type="button" data-livre="' + esc(c.ref) + '" data-etape="3">Partir</button>'
-          : "") +
-        (i < 4
-          ? '<button class="btn btn--accent btn--mini" type="button" data-livre="' + esc(c.ref) + '" data-etape="4">Livrée ✓</button>'
-          : '<span class="g-cmd__fin">Livrée</span>') +
+        (i < 2
+          ? '<span class="g-cmd__heure">En attente de préparation par la boutique</span>'
+          : (i === 2
+            ? '<button class="btn btn--fantome btn--mini" type="button" data-livre="' + esc(c.ref) + '" data-etape="3">Partir</button>'
+            : (i === 3
+              ? '<button class="btn btn--accent btn--mini" type="button" data-livre="' + esc(c.ref) + '" data-etape="4">Livrée ✓</button>'
+              : '<span class="g-cmd__fin">Livrée</span>'))) +
       '</div>' +
     '</article>';
   }
@@ -320,12 +332,16 @@
      Ils restent dans le navigateur en démonstration, et viendront
      de la base une fois Supabase branché. */
   function motDe(ref) {
+    var commande = ETAT.commandes.filter(function (c) { return c.ref === ref; })[0];
+    if (commande && commande.message_livreur) return commande.message_livreur;
     try {
       var m = JSON.parse(localStorage.getItem("corner69.messages.livreur")) || {};
       return m[ref] || "";
     } catch (e) { return ""; }
   }
   function vehiculeDe(ref) {
+    var commande = ETAT.commandes.filter(function (c) { return c.ref === ref; })[0];
+    if (commande && commande.vehicule) return commande.vehicule;
     try {
       var v = JSON.parse(localStorage.getItem("corner69.vehicule.cmd")) || {};
       return v[ref] || "";
@@ -344,6 +360,14 @@
     var c = null;
     for (var i = 0; i < ETAT.commandes.length; i++) if (ETAT.commandes[i].ref === ref) c = ETAT.commandes[i];
     if (!c) return;
+    if (Number(etape) > Number(c.etape || 0) + 1) {
+      dire("Cette étape n'est pas encore disponible.", "ko");
+      return;
+    }
+    if (Number(c.etape || 0) < 2 && Number(etape) === 3) {
+      dire("La boutique doit d'abord préparer la commande.", "ko");
+      return;
+    }
 
     if (c.demo || !API.enLigne) {
       var loc = lire(CLE_DEMO, {}) || {};

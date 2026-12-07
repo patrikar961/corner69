@@ -60,6 +60,12 @@ var CORNER69 = {
       gestionRecap:            "gestion_recap",
       gestionAvis:             "gestion_avis",
       gestionSupprimerCommande:"gestion_supprimer_commande",
+      gestionLivreurs:         "gestion_livreurs",
+      gestionLivreurEcrire:    "gestion_livreur_ecrire",
+      gestionLivreurSupprimer: "gestion_livreur_supprimer",
+      gestionAssignerLivreur:  "gestion_assigner_livreur",
+      gestionCommandeDetails:  "gestion_commande_details",
+      gestionOrdonnerLivreur:  "gestion_ordonner_livreur",
       gestionProduitActif:     "gestion_produit_actif",
       gestionProduitStock:     "gestion_produit_stock",
       /* livreur — accès limité à la tournée du jour */
@@ -85,9 +91,8 @@ var CORNER69 = {
       /* modes de service */
       modesService:            "modes_service",
       gestionModesEcrire:      "gestion_modes_ecrire",
-      /* notifications — à brancher avec la boutique */
-      notifierCommande:        "notifier_commande",
-      notifierClient:          "notifier_client"
+      /* Les notifications de commande et d'étape sont déclenchées
+         côté serveur par creer_commande / notifier_etape_commande. */
     }
   },
 

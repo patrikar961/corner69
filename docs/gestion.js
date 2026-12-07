@@ -20,6 +20,7 @@
     avis: [],
     produits: [],
     parrainage: null,
+    livreurs: null,
     onglet: "commandes"
   };
   var CLE_MDP = "corner69.gestion.mdp";
@@ -192,7 +193,8 @@
       API.gestionRecap(mdp()).catch(function (e) { return { ok: false, erreur: e.message }; }),
       API.avis().catch(function () { return []; }),
       API.catalogue().catch(function () { return []; }),
-      API.gestionParrainage(mdp()).catch(function () { return null; })
+      API.gestionParrainage(mdp()).catch(function () { return null; }),
+      API.gestionLivreurs(mdp()).catch(function () { return null; })
     ]).then(function (r) {
       if (r[0] && r[0].ok === false && /mot de passe/i.test(r[0].erreur || "")) {
         garderMdp("");
@@ -205,6 +207,7 @@
       ETAT.avis = Array.isArray(r[2]) ? r[2] : [];
       ETAT.produits = Array.isArray(r[3]) ? r[3] : [];
       ETAT.parrainage = (r[4] && r[4].ok) ? r[4] : null;
+      ETAT.livreurs = (r[5] && r[5].ok && Array.isArray(r[5].livreurs)) ? r[5].livreurs : [];
       rendre();
     });
   }
@@ -339,7 +342,7 @@
                 (c.note ? '<br><i>« ' + esc(c.note) + ' »</i>' : "") +
               '</div>' +
               '<div class="g-cmd__articles">' + articles + '</div>' +
-              blocSuite(c) +
+              (c.mode === "livraison" ? blocSuite(c) : "") +
               '<div class="g-cmd__actions">' +
                 '<button class="btn btn--fantome btn--mini" type="button" data-rec="' + esc(c.ref) + '" data-sens="-1"' +
                   (i === 0 ? " disabled" : "") + '>← Retour</button>' +
@@ -386,7 +389,7 @@
   }
 
   function blocSuite(c) {
-    var v = vehiculeDe(c.ref);
+    var v = c.vehicule || vehiculeDe(c.ref);
     return '<div class="g-suite">' +
       '<label class="etiquette" for="veh' + esc(c.ref) + '">Véhicule du livreur</label>' +
       '<select class="champ" id="veh' + esc(c.ref) + '" data-vehicule="' + esc(c.ref) + '">' +
@@ -399,7 +402,7 @@
         'Mot pour le livreur (il seul le lit)</label>' +
       '<textarea class="champ" id="ml' + esc(c.ref) + '" rows="2" ' +
         'data-message="' + esc(c.ref) + '" placeholder="Code porte, étage, consigne…">' +
-        esc(messagesLivreur()[c.ref] || c.message_livreur || "") + '</textarea>' +
+        esc(c.message_livreur || messagesLivreur()[c.ref] || "") + '</textarea>' +
       '<div class="g-cmd__actions" style="margin-top:9px">' +
         '<button class="btn btn--fantome btn--mini" type="button" data-notifier="' + esc(c.ref) + '">' +
           'Prévenir le client</button>' +
@@ -430,20 +433,15 @@
     }
     if (canal === "telegram" && (c.telegram || c.id_telegram)) {
       var id = String(c.telegram || c.id_telegram).replace(/^@/, "");
-      window.open("https://t.me/" + id, "_blank", "noopener");
-      if (zone) zone.textContent = "Discussion Telegram ouverte.";
+      if (/^[A-Za-z0-9_]{5,32}$/.test(id)) {
+        window.open("https://t.me/" + id, "_blank", "noopener");
+        if (zone) zone.textContent = "Discussion Telegram ouverte : envoyez le message.";
+      } else if (zone) {
+        zone.textContent = "Identifiant Telegram privé : le client doit consulter son suivi dans la boutique.";
+      }
       return;
     }
-    if (!API.enLigne) {
-      if (zone) zone.textContent = "Aucun canal enregistré pour ce client. " +
-        "En mode démonstration, la notification part d'un simple lien.";
-      return;
-    }
-    API.notifierTest(mdp(), "", "", "").then(function () {
-      if (zone) zone.textContent = "Notification transmise.";
-    }).catch(function (e) {
-      if (zone) zone.textContent = "Échec : " + e.message;
-    });
+    if (zone) zone.textContent = "Aucun canal de contact utilisable n'a été enregistré pour ce client.";
   }
 
   function libelleMode(m) {
@@ -453,7 +451,9 @@
     var l = {
       especes: "💶 Espèces", crypto: "₿ Crypto", pcs: "🎫 PCS", virement: "🏦 Virement"
     };
-    var etat = c.paye_etat === "recu" ? "reçu" : (c.paye_etat === "declare" ? "à vérifier" : "attendu");
+    var estEspecesRemis = c.paiement === "especes" && (c.statut === "livree" || Number(c.etape) >= 4);
+    var etat = (c.paye_etat === "recu" || estEspecesRemis) ? "reçu" :
+      (c.paye_etat === "declare" ? "à vérifier" : "attendu");
     return (l[c.paiement] || "Paiement") + " · " + etat;
   }
 
@@ -465,12 +465,24 @@
       for (var i = 0; i < ETAT.commandes.length; i++) if (ETAT.commandes[i].ref === ref) c0 = ETAT.commandes[i];
       if (!c0) return;
       var e0 = Math.max(0, Math.min(4, Number(c0.etape || 0) + sens));
+      if (c0.mode === "envoi" && e0 >= 2 && c0.paye_etat !== "recu") {
+        dire("L’envoi est bloqué tant que le paiement n’est pas confirmé.", "ko");
+        return;
+      }
       c0.etape = e0;
       c0.statut = e0 === 4 ? "livree" : "en_cours";
+      if (e0 === 4 && c0.paiement === "especes") {
+        c0.paye_etat = "recu";
+        c0.paye_recu_le = c0.paye_recu_le || new Date().toISOString();
+      }
       c0.maj_le = new Date().toISOString();
       if (loc[ref]) {
         loc[ref].etape = e0;
         loc[ref].statut = c0.statut;
+        if (e0 === 4 && loc[ref].paiement === "especes") {
+          loc[ref].paye_etat = "recu";
+          loc[ref].paye_recu_le = loc[ref].paye_recu_le || c0.maj_le;
+        }
         loc[ref].maj_le = c0.maj_le;
         ecrire(CLE_COMMANDES, loc);
       }
@@ -753,9 +765,14 @@
   }
 
   function rendreLivreurs() {
-    var liste = livreursPerso();
+    var liste = API.enLigne ? (ETAT.livreurs || []) : livreursPerso();
     var a = assignations();
-    var enCours = ETAT.commandes.filter(function (c) { return Number(c.etape) < 4; });
+    var enCours = ETAT.commandes.filter(function (c) { return Number(c.etape) < 4 && c.mode === "livraison"; });
+    enCours.sort(function (a, b) {
+      if (API.enLigne) return Number(a.ordre_tournee || 0) - Number(b.ordre_tournee || 0);
+      var oa = a.ref, ob = b.ref, ordre = lire("corner69.ordre.tournee", {}) || {};
+      return Number(ordre[oa] === undefined ? 999999 : ordre[oa]) - Number(ordre[ob] === undefined ? 999999 : ordre[ob]);
+    });
 
     $("#gCorpsGestion").innerHTML =
       '<div class="r-bloc r-bloc--accent">' +
@@ -765,14 +782,14 @@
           '<div class="bloc-champ" style="flex:1"><label class="etiquette" for="lvNom">Nom</label>' +
             '<input class="champ" id="lvNom" placeholder="Karim"></div>' +
           '<div class="bloc-champ" style="flex:0 0 110px"><label class="etiquette" for="lvCode">Code</label>' +
-            '<input class="champ" id="lvCode" inputmode="numeric" placeholder="4821"></div>' +
+            '<input class="champ" id="lvCode" inputmode="numeric" placeholder="48219375"></div>' +
         '</div>' +
         '<button class="btn btn--accent" type="button" id="lvAjouter">Créer le livreur</button>' +
       '</div>' +
 
       '<h2 class="titre--sec" style="margin:20px 0 10px">' + liste.length + ' livreur(s)</h2>' +
       liste.map(function (l) {
-        var nb = enCours.filter(function (c) { return a[c.ref] === l.code; }).length;
+        var nb = enCours.filter(function (c) { return (c.livreur_code || a[c.ref]) === l.code; }).length;
         return '<div class="g-prod' + (l.actif === false ? ' g-prod--off' : '') + '">' +
           '<span class="g-prod__ico">🛵</span>' +
           '<span class="g-prod__nom"><b>' + esc(l.nom) + '</b>' +
@@ -794,7 +811,7 @@
         'l\'ordre où le livreur doit les faire. Le premier de la liste est sa première course.</p>' +
       (enCours.length
         ? enCours.map(function (c, i) {
-            var ass = a[c.ref] || "";
+            var ass = c.livreur_code || a[c.ref] || "";
             return '<div class="g-prod">' +
               '<span class="g-prod__ico">' + (i + 1) + '</span>' +
               '<span class="g-prod__nom"><b>' + esc(c.ref) + '</b>' +
@@ -823,10 +840,19 @@
     var nom = ((document.getElementById("lvNom") || {}).value || "").trim();
     var code = ((document.getElementById("lvCode") || {}).value || "").replace(/\D/g, "");
     if (nom.length < 2) { dire("Indiquez un nom.", "ko"); return; }
-    if (code.length < 3) { dire("Le code doit faire 3 chiffres minimum.", "ko"); return; }
-    var liste = livreursPerso();
+    if (code.length < (API.enLigne ? 8 : 3)) { dire(API.enLigne ? "Le code doit faire 8 chiffres minimum." : "Le code doit faire 3 chiffres minimum.", "ko"); return; }
+    var liste = API.enLigne ? (ETAT.livreurs || []) : livreursPerso();
     if (liste.some(function (l) { return l.code === code; })) {
       dire("Ce code est déjà pris.", "ko");
+      return;
+    }
+    if (API.enLigne) {
+      API.gestionLivreurEcrire(mdp(), code, nom, true).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.erreur) || "Création refusée.");
+        ETAT.livreurs = liste.concat([{ code: code, nom: nom, actif: true }]);
+        dire(nom + " créé", "ok");
+        rendreLivreurs();
+      }).catch(function (e) { dire(e.message, "ko"); });
       return;
     }
     liste.push({ code: code, nom: nom, actif: true, vehicule: "" });
@@ -1337,30 +1363,65 @@
     }
     var a0 = e.target.getAttribute && e.target.getAttribute("data-assigne");
     if (a0) {
-      var m0 = assignations();
-      m0[a0] = e.target.value;
-      ecrireAssignations(m0);
-      dire("Tournée assignée pour " + a0, "ok");
+      var codeAssigne = e.target.value;
+      if (API.enLigne) {
+        e.target.disabled = true;
+        API.gestionAssignerLivreur(mdp(), a0, codeAssigne).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.erreur) || "Affectation refusée.");
+          var commandeAssignee = ETAT.commandes.filter(function (c) { return c.ref === a0; })[0];
+          if (commandeAssignee) {
+            commandeAssignee.livreur_code = codeAssigne;
+            commandeAssignee.ordre_tournee = Number(r.ordre_tournee || 0);
+          }
+          dire("Tournée assignée", "ok");
+          rendreLivreurs();
+        }).catch(function (err) { dire(err.message, "ko"); rendreLivreurs(); });
+      } else {
+        var m0 = assignations();
+        if (codeAssigne) m0[a0] = codeAssigne; else delete m0[a0];
+        ecrireAssignations(m0);
+        dire("Tournée assignée pour " + a0, "ok");
+      }
       return;
     }
     var v = e.target.getAttribute && e.target.getAttribute("data-vehicule");
     if (v) {
-      try {
-        var m = JSON.parse(localStorage.getItem("corner69.vehicule.cmd")) || {};
-        m[v] = e.target.value;
-        localStorage.setItem("corner69.vehicule.cmd", JSON.stringify(m));
-      } catch (err) {}
-      dire("Véhicule enregistré pour " + v, "ok");
+      var vehiculeValeur = e.target.value;
+      if (API.enLigne) {
+        API.gestionCommandeDetails(mdp(), v, vehiculeValeur, null).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
+          var cv = ETAT.commandes.filter(function (x) { return x.ref === v; })[0];
+          if (cv) cv.vehicule = vehiculeValeur;
+          dire("Véhicule enregistré", "ok");
+        }).catch(function (err) { dire(err.message, "ko"); });
+      } else {
+        try {
+          var m = JSON.parse(localStorage.getItem("corner69.vehicule.cmd")) || {};
+          m[v] = vehiculeValeur;
+          localStorage.setItem("corner69.vehicule.cmd", JSON.stringify(m));
+        } catch (err) {}
+        dire("Véhicule enregistré pour " + v, "ok");
+      }
       return;
     }
     var mm = e.target.getAttribute && e.target.getAttribute("data-message");
     if (mm) {
-      try {
-        var l = JSON.parse(localStorage.getItem("corner69.messages.livreur")) || {};
-        l[mm] = e.target.value.slice(0, 400);
-        localStorage.setItem("corner69.messages.livreur", JSON.stringify(l));
-      } catch (err) {}
-      dire("Mot pour le livreur enregistré", "ok");
+      var messageValeur = e.target.value.slice(0, 400);
+      if (API.enLigne) {
+        API.gestionCommandeDetails(mdp(), mm, null, messageValeur).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
+          var cm = ETAT.commandes.filter(function (x) { return x.ref === mm; })[0];
+          if (cm) cm.message_livreur = messageValeur;
+          dire("Mot pour le livreur enregistré", "ok");
+        }).catch(function (err) { dire(err.message, "ko"); });
+      } else {
+        try {
+          var l = JSON.parse(localStorage.getItem("corner69.messages.livreur")) || {};
+          l[mm] = messageValeur;
+          localStorage.setItem("corner69.messages.livreur", JSON.stringify(l));
+        } catch (err) {}
+        dire("Mot pour le livreur enregistré", "ok");
+      }
     }
   });
 
@@ -1455,38 +1516,73 @@
 
     var lva = t.closest("[data-lvactif]");
     if (lva) {
-      var l0 = livreursPerso();
       var actif = lva.getAttribute("data-vers") === "1";
-      l0.forEach(function (x) { if (x.code === lva.getAttribute("data-lvactif")) x.actif = actif; });
-      ecrireLivreurs(l0);
-      dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
-      rendreLivreurs();
+      var codeLv = lva.getAttribute("data-lvactif");
+      var listeLv = API.enLigne ? (ETAT.livreurs || []) : livreursPerso();
+      var cibleLv = listeLv.filter(function (x) { return x.code === codeLv; })[0];
+      if (!cibleLv) return;
+      if (API.enLigne) {
+        API.gestionLivreurEcrire(mdp(), codeLv, cibleLv.nom, actif).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.erreur) || "Modification refusée.");
+          cibleLv.actif = actif;
+          dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
+          rendreLivreurs();
+        }).catch(function (e) { dire(e.message, "ko"); });
+      } else {
+        cibleLv.actif = actif;
+        ecrireLivreurs(listeLv);
+        dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
+        rendreLivreurs();
+      }
       return;
     }
     var lvs = t.closest("[data-lvsuppr]");
     if (lvs) {
-      var l1 = livreursPerso().filter(function (x) { return x.code !== lvs.getAttribute("data-lvsuppr"); });
-      ecrireLivreurs(l1);
-      dire("Livreur retiré", "ok");
-      rendreLivreurs();
+      var codeSup = lvs.getAttribute("data-lvsuppr");
+      if (API.enLigne) {
+        API.gestionLivreurSupprimer(mdp(), codeSup).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.erreur) || "Suppression refusée.");
+          ETAT.livreurs = (ETAT.livreurs || []).filter(function (x) { return x.code !== codeSup; });
+          ETAT.commandes.forEach(function (c) { if (c.livreur_code === codeSup) c.livreur_code = ""; });
+          dire("Livreur retiré", "ok");
+          rendreLivreurs();
+        }).catch(function (e) { dire(e.message, "ko"); });
+      } else {
+        var l1 = livreursPerso().filter(function (x) { return x.code !== codeSup; });
+        ecrireLivreurs(l1);
+        dire("Livreur retiré", "ok");
+        rendreLivreurs();
+      }
       return;
     }
     var mon = t.closest("[data-monte], [data-descend]");
     if (mon) {
       var ref = mon.getAttribute("data-monte") || mon.getAttribute("data-descend");
       var sens = mon.hasAttribute("data-monte") ? -1 : 1;
-      var i0 = -1;
-      ETAT.commandes.forEach(function (c, i) { if (c.ref === ref) i0 = i; });
-      var j0 = i0 + sens;
-      if (i0 >= 0 && j0 >= 0 && j0 < ETAT.commandes.length) {
-        var tmp = ETAT.commandes[i0];
-        ETAT.commandes[i0] = ETAT.commandes[j0];
-        ETAT.commandes[j0] = tmp;
-        var ordre = {};
-        ETAT.commandes.forEach(function (c, i) { ordre[c.ref] = i; });
-        try { localStorage.setItem("corner69.ordre.tournee", JSON.stringify(ordre)); } catch (e) {}
-        dire("Ordre de la tournée mis à jour", "ok");
-        rendreLivreurs();
+      if (API.enLigne) {
+        API.gestionOrdonnerLivreur(mdp(), ref, sens).then(function (r) {
+          if (!r || !r.ok) throw new Error((r && r.erreur) || "Réorganisation refusée.");
+          return API.gestionCommandes(mdp(), "toutes");
+        }).then(function (r) {
+          if (r && r.ok) ETAT.commandes = r.commandes || [];
+          dire("Ordre de la tournée mis à jour", "ok");
+          rendreLivreurs();
+        }).catch(function (e) { dire(e.message, "ko"); });
+      } else {
+        var enCoursOrdre = ETAT.commandes.filter(function (c) { return Number(c.etape) < 4 && c.mode === "livraison"; });
+        var i0 = -1;
+        enCoursOrdre.forEach(function (c, i) { if (c.ref === ref) i0 = i; });
+        var j0 = i0 + sens;
+        if (i0 >= 0 && j0 >= 0 && j0 < enCoursOrdre.length) {
+          var tmp = enCoursOrdre[i0];
+          enCoursOrdre[i0] = enCoursOrdre[j0];
+          enCoursOrdre[j0] = tmp;
+          var ordre = {};
+          enCoursOrdre.forEach(function (c, i) { ordre[c.ref] = i; });
+          try { localStorage.setItem("corner69.ordre.tournee", JSON.stringify(ordre)); } catch (e) {}
+          dire("Ordre de la tournée mis à jour", "ok");
+          rendreLivreurs();
+        }
       }
       return;
     }

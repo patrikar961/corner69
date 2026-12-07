@@ -36,9 +36,6 @@
     paiement: "especes",
     codeParrain: "",
     contactClient: "",
-    numWhatsApp: "",
-    idTelegram: "",
-    whatsappOuvert: false,
     monCode: null,
     monCodeEnCours: false,
     remise: 0,
@@ -173,7 +170,7 @@
     ETAT.profil = lire(CLE.profil, { nom: "", telephone: "", adresse: "", codePostal: "", ville: "" }) || {};
 
     if (!API.enLigne) {
-      ETAT.avis = lire("corner69.avis.demo", []).concatAvis() || [];
+      ETAT.avis = lire("corner69.avis.demo", []) || [];
       return Promise.resolve();
     }
     return Promise.all([
@@ -186,10 +183,6 @@
       if (r[2]) ETAT.avis = r[2];
     }).catch(function () {});
   }
-
-  /* petit utilitaire : Array.prototype.concatAvis n'existe pas,
-     on évite une faute de frappe silencieuse. */
-  Array.prototype.concatAvis = function () { return this; };
 
   /* =======================================================
      PRIX ET FRAIS
@@ -248,9 +241,13 @@
   }
 
   function moyensPaiement() {
-    if (!window.Corner69Paiement) return ["especes"];
+    if (!window.Corner69Paiement) return [];
     var l = window.Corner69Paiement.pourMode(modeReception());
-    return l.length ? l : ["especes"];
+    var regles = ETAT.reglages && ETAT.reglages.paiement;
+    if (regles && typeof regles === "object") {
+      l = l.filter(function (cle) { return regles[cle] !== false; });
+    }
+    return l;
   }
 
   function livraison() {
@@ -264,6 +261,7 @@
   }
   function frais(sous) {
     var l = livraison();
+    if (!modeInfos().frais) return 0;
     return sous >= l.seuil ? 0 : l.frais;
   }
 
@@ -277,12 +275,16 @@
   function ajouter(id, optionId, qte) {
     var p = articleDe(id);
     if (!p || enRupture(p)) return;
+    var optionChoisie = optionId || (p.options[0] && p.options[0].id) || "";
     var l = null;
     for (var i = 0; i < ETAT.panier.length; i++) {
-      if (ETAT.panier[i].id === id) { l = ETAT.panier[i]; break; }
+      if (ETAT.panier[i].id === id && String(ETAT.panier[i].option || "") === String(optionChoisie)) {
+        l = ETAT.panier[i]; break;
+      }
     }
-    if (l) l.qte = Math.min(99, l.qte + (qte || 1));
-    else ETAT.panier.push({ id: id, option: optionId || (p.options[0] && p.options[0].id), qte: qte || 1 });
+    var quantite = Math.max(1, Math.min(99, Number(qte) || 1));
+    if (l) l.qte = Math.min(99, Number(l.qte || 0) + quantite);
+    else ETAT.panier.push({ id: id, option: optionChoisie, qte: quantite });
     enregistrerPanier();
     dire(p.nom + " ajouté au panier", "ok");
     if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
@@ -320,19 +322,23 @@
     var etat = rupture
       ? '<span class="carte__etat carte__etat--rupture">Épuisé</span>'
       : (p.badge ? '<span class="carte__etat carte__etat--badge">' + esc(p.badge) + '</span>' : "");
-    return '<button class="carte" data-ouvrir="' + esc(p.id) + '" type="button">' +
-      '<span class="carte__media">' + visuel + etat + '</span>' +
-      '<span class="carte__corps">' +
-        '<span class="carte__rayon">' + esc(cat.nom) + '</span>' +
-        '<span class="carte__nom">' + esc(p.nom) + '</span>' +
-        '<span class="carte__format">' + esc(p.options[0] ? p.options[0].nom : p.format) + '</span>' +
-        '<span class="carte__bas">' +
-          '<span><span class="prix">' + euros(prixDe(p)) + '</span>' +
-            (p.note ? '<span class="note"><i>★</i> ' + String(p.note).replace(".", ",") + '</span>' : "") +
+    return '<article class="carte">' +
+      '<button class="carte__ouvrir" data-ouvrir="' + esc(p.id) + '" type="button" aria-label="Voir ' + esc(p.nom) + '">' +
+        '<span class="carte__media">' + visuel + etat + '</span>' +
+        '<span class="carte__corps">' +
+          '<span class="carte__rayon">' + esc(cat.nom) + '</span>' +
+          '<span class="carte__nom">' + esc(p.nom) + '</span>' +
+          '<span class="carte__format">' + esc(p.options[0] ? p.options[0].nom : p.format) + '</span>' +
+          '<span class="carte__bas">' +
+            '<span><span class="prix">' + euros(prixDe(p)) + '</span>' +
+              (p.note ? '<span class="note"><i>★</i> ' + String(p.note).replace(".", ",") + '</span>' : "") +
+            '</span>' +
           '</span>' +
-          '<span class="mini-plus" data-ajout="' + esc(p.id) + '" role="button" aria-label="Ajouter">+</span>' +
         '</span>' +
-      '</span></button>';
+      '</button>' +
+      '<button class="mini-plus" data-ajout="' + esc(p.id) + '" type="button" aria-label="Ajouter ' + esc(p.nom) + ' au panier"' +
+        (rupture ? ' disabled aria-disabled="true"' : '') + '>+</button>' +
+    '</article>';
   }
 
   /* =======================================================
@@ -530,14 +536,15 @@
     var sous = totalPanier();
     var f = frais(sous);
     var l = livraison();
+    var fraisActifs = modeInfos().frais;
     var manque = l.minimum - sous;
 
     host.innerHTML =
       (manque > 0
         ? '<div class="bandeau bandeau--accent">Encore ' + euros(manque) + " pour atteindre le minimum de commande (" + euros(l.minimum) + ").</div>"
-        : (sous >= l.seuil
+        : (fraisActifs ? (sous >= l.seuil
           ? '<div class="bandeau bandeau--ok">Livraison offerte 🎉</div>'
-          : '<div class="bandeau">Plus que ' + euros(l.seuil - sous) + " pour la livraison offerte.</div>")) +
+          : '<div class="bandeau">Plus que ' + euros(l.seuil - sous) + " pour la livraison offerte.</div>") : "")) +
       ETAT.panier.map(function (x, i) {
         var p = articleDe(x.id);
         if (!p) return "";
@@ -558,7 +565,7 @@
       }).join("") +
       '<div class="totaux">' +
         '<div class="total-ligne"><span>Sous-total</span><b>' + euros(sous) + '</b></div>' +
-        '<div class="total-ligne"><span>Livraison</span><b>' + (f === 0 ? "Offerte" : euros(f)) + '</b></div>' +
+        (fraisActifs ? '<div class="total-ligne"><span>Livraison</span><b>' + (f === 0 ? "Offerte" : euros(f)) + '</b></div>' : "") +
         '<div class="total-ligne total-ligne--grand"><span>Total</span><b>' + euros(sous + f) + '</b></div>' +
       '</div>' +
       '<button class="btn btn--accent btn--large" style="margin-top:14px" type="button" data-aller="commander"' +
@@ -587,10 +594,6 @@
     if (creneau) ETAT.creneau = creneau.value;
     var parrain = document.getElementById("cParrain");
     if (parrain) ETAT.codeParrain = parrain.value.trim().toUpperCase();
-    var wa = document.getElementById("cWhatsApp");
-    if (wa) ETAT.numWhatsApp = wa.value.trim();
-    var tgi = document.getElementById("cTelegram");
-    if (tgi) ETAT.idTelegram = tgi.value.trim();
     ETAT.profil = p;
     return p;
   }
@@ -610,8 +613,8 @@
     if (r) return r;
     try {
       var reg = JSON.parse(localStorage.getItem("corner69.reglages.demo")) || {};
-      return reg.accueil || { actif: true, telegram: true, pota: false, delai: 3 };
-    } catch (e) { return { actif: true, telegram: true, pota: false, delai: 3 }; }
+      return reg.accueil || { actif: true, telegram: true, potato: false, delai: 3 };
+    } catch (e) { return { actif: true, telegram: true, potato: false, delai: 3 }; }
   }
 
   function surTelephone() {
@@ -621,7 +624,7 @@
   function phraseCanaux(a) {
     var l = [];
     if (a.telegram) l.push("Telegram");
-    if (a.pota) l.push("Pota");
+    if (a.potato !== undefined ? a.potato : a.pota) l.push("Potato");
     if (!l.length) return "";
     if (l.length === 1) return "Plus besoin de rouvrir " + l[0] + " :";
     return "Plus besoin de rouvrir " + l[0] + " ou " + l[1] + " :";
@@ -718,41 +721,6 @@
      s'ouvre). Le jour où Supabase est branché, la fonction
      notify prend le relais : rien à réécrire, juste brancher.
      ======================================================= */
-  function canalDuClient(c) {
-    return (c && (c.contact || ETAT.contactClient)) || "";
-  }
-
-  /* Le message qui part au commerçant, à la confirmation. */
-  function notifierCommerçant(c, resume) {
-    var canaux = canauxContact();
-    if (!canaux.length) return;
-
-    /* En ligne : la fonction notify fait le travail, côté serveur. */
-    if (API.enLigne && API.notifierCommande) {
-      API.notifierCommande(c, resume).catch(function () {
-        /* Un échec d'envoi ne doit jamais faire échouer la commande. */
-      });
-      return;
-    }
-
-    /* Hors ligne : on ouvre WhatsApp avec le récapitulatif écrit.
-       C'est le client qui envoie — la règle de Meta est respectée. */
-    if (canalDuClient(c) === "whatsapp") {
-      ouvrirWhatsApp(c, resume);
-    }
-  }
-
-  /* Le message qui part au client, sur le canal qu'il a choisi. */
-  function notifierClientCommande(c, resume) {
-    if (!API.enLigne) return;
-    var canal = canalDuClient(c);
-    var cible = (canal === "whatsapp")
-      ? (ETAT.numWhatsApp || c.client_tel || "")
-      : (ETAT.idTelegram || (utilisateurTelegram() ? utilisateurTelegram().id : ""));
-    if (!cible) return;
-    if (API.notifierClient) API.notifierClient(c, cible, resume, canal).catch(function () {});
-  }
-
   /* =======================================================
      AUTOCOMPLÉTION D'ADRESSE
      La Base Adresse Nationale, celle de l'État, est gratuite,
@@ -856,7 +824,8 @@
       blocContactClient() +
       blocParrainage() +
       blocMoyens() +
-      '<button class="btn btn--accent btn--large" type="button" data-envoyer-commande>Confirmer la commande</button>' +
+      '<button class="btn btn--accent btn--large" type="button" data-envoyer-commande' +
+        (moyensPaiement().length ? '' : ' disabled') + '>Confirmer la commande</button>' +
       '<p class="plomb" style="margin-top:12px;text-align:center;font-size:12px">' +
         (API.enLigne ? "Commande enregistrée dans Supabase, la boutique est prévenue sur Telegram." : "Mode démo : la commande reste dans ce navigateur.") + '</p>';
   }
@@ -892,80 +861,34 @@
   }
 
   /* =======================================================
-     COMMENT LE CLIENT VEUT ÊTRE PRÉVENU
-     On ne propose que les canaux que le commerçant a allumés.
-     Deux réalités, dites franchement :
-       - Telegram : le client vient de la mini app, on a son
-         identifiant, le message partira tout seul ;
-       - WhatsApp : Meta interdit d'initier la conversation. On
-         propose donc un bouton qui OUVRE la discussion — c'est
-         le client qui écrit, donc c'est autorisé.
+     CONTACT CLIENT
+     WhatsApp ouvre une discussion préremplie vers la boutique.
+     Le client l'envoie lui-même ; aucun message privé automatique
+     n'est envoyé à un identifiant non vérifié.
      ======================================================= */
   function canauxContact() {
     var liste = (ETAT.reglages && ETAT.reglages.contact) || [];
     if (!Array.isArray(liste)) return [];
     return liste.filter(function (c) {
-      return c && c.actif && c.valeur && c.famille === "notif" &&
-        (c.cle === "telegram" || c.cle === "whatsapp");
+      return c && c.actif && c.valeur && c.famille === "notif" && c.cle === "whatsapp";
     });
   }
 
-  /* Le client choisit comment être joint, et DONNE sa coordonnée.
-     Sans identifiant, aucun message ne peut lui parvenir : c'est la
-     différence entre « je veux du WhatsApp » et « voici mon numéro ». */
+  /* Le téléphone du client est déjà collecté dans le formulaire.
+     Aucun second champ non persisté n'est demandé. */
   function blocContactClient() {
     var dispo = canauxContact();
     if (!dispo.length) return "";
-    var u = utilisateurTelegram();
-
-    var choisi = ETAT.contactClient;
-    if (!choisi || !dispo.some(function (c) { return c.cle === choisi; })) {
-      choisi = u ? "telegram" : dispo[0].cle;
-      ETAT.contactClient = choisi;
-    }
-
-    var bloc = '<div class="choix" style="margin-bottom:16px">' +
-      '<span class="etiquette">Comment voulez-vous être prévenu de la suite ?</span>' +
+    ETAT.contactClient = "whatsapp";
+    return '<div class="choix" style="margin-bottom:16px">' +
+      '<span class="etiquette">Contacter la boutique</span>' +
       '<div class="moyens">' +
-      dispo.map(function (c) {
-        var estTg = c.cle === "telegram";
-        var note = estTg
-          ? (u ? "Votre compte Telegram est déjà connu : plus rien à saisir."
-               : "Indiquez votre identifiant Telegram pour recevoir la confirmation.")
-          : "Indiquez votre numéro WhatsApp : la discussion s'ouvrira à la confirmation.";
-        return '<button class="moyen" type="button" data-contact="' + esc(c.cle) + '" aria-pressed="' +
-          (c.cle === choisi ? "true" : "false") + '">' +
-          '<span class="moyen__ico" aria-hidden="true">' + (estTg ? "✈️" : "💬") + '</span>' +
-          '<span class="moyen__txt"><b>' + (estTg ? "Telegram" : "WhatsApp") + '</b>' +
-          '<small>' + esc(note) + '</small></span>' +
-        '</button>';
-      }).join("") +
-      '</div>';
-
-    /* Le champ de saisie, seulement pour le canal choisi. */
-    if (choisi === "whatsapp") {
-      bloc += '<div class="bloc-champ" style="margin-top:11px">' +
-        '<label class="etiquette" for="cWhatsApp">Votre numéro WhatsApp</label>' +
-        '<input class="champ" id="cWhatsApp" type="tel" inputmode="tel" autocomplete="tel" ' +
-          'value="' + esc(ETAT.numWhatsApp || "") + '" placeholder="+33 6 12 34 56 78">' +
-        '<p class="r-aide">Format international. C\'est par ce numéro que la boutique vous répondra.</p>' +
-      '</div>';
-    } else if (choisi === "telegram" && !u) {
-      bloc += '<div class="bloc-champ" style="margin-top:11px">' +
-        '<label class="etiquette" for="cTelegram">Votre identifiant Telegram</label>' +
-        '<div style="display:flex;gap:8px">' +
-          '<input class="champ" id="cTelegram" autocomplete="off" ' +
-            'value="' + esc(ETAT.idTelegram || "") + '" placeholder="@mon_pseudo">' +
-          '<a class="btn btn--fantome btn--mini" id="btnTrouverId" ' +
-            'href="https://t.me/userinfobot" target="_blank" rel="noopener" ' +
-            'style="white-space:nowrap;flex:0 0 auto">Trouver le mien</a>' +
+        '<div class="moyen" aria-label="WhatsApp activé">' +
+          '<span class="moyen__ico" aria-hidden="true">💬</span>' +
+          '<span class="moyen__txt"><b>WhatsApp</b><small>Après la commande, un bouton vous permettra d’ouvrir une discussion préremplie avec la boutique. Le numéro indiqué dans vos coordonnées sera joint au récapitulatif.</small></span>' +
         '</div>' +
-        '<p class="r-aide">Ouvrez @userinfobot dans Telegram, il vous donne votre identifiant. ' +
-          'Collez-le ici : la boutique pourra vous écrire.</p>' +
-      '</div>';
-    }
-
-    return bloc + '</div>';
+      '</div>' +
+    '</div>';
   }
 
   /* Ouvre la discussion WhatsApp, message pré-rempli. C'est le
@@ -992,7 +915,7 @@
     /* Le parrainage coupé ne s'affiche pas du tout : le
        commerçant l'allume depuis sa gestion. */
     if (!r.actif) return "";
-    var type = r.type === "fixe" ? "€" : " %";
+    var type = r.type === "fixe" ? "€" : "%";
     var info = ETAT.remiseInfo;
     var message = "";
     if (info && info.ok) {
@@ -1006,7 +929,7 @@
       '<input class="champ" id="cParrain" autocomplete="off" placeholder="C69-XXXXX" value="' +
         esc(ETAT.codeParrain) + '" style="text-transform:uppercase">' +
       '<p class="form__aide">Un code vous a été donné ? Saisissez-le : la remise s\'applique ' +
-        'immédiatement à votre panier.' + esc(type) + '</p>' +
+        'immédiatement à votre panier (' + esc(type.trim() === "€" ? "montant fixe" : "pourcentage") + ').</p>' +
       message +
     '</div>';
   }
@@ -1055,6 +978,7 @@
   function blocMoyens() {
     if (!window.Corner69Paiement) return "";
     var dispo = moyensPaiement();
+    if (!dispo.length) return '<div class="bandeau bandeau--alerte">Aucun moyen de paiement n’est activé pour ce mode. Contactez la boutique.</div>';
     if (dispo.indexOf(ETAT.paiement) === -1) ETAT.paiement = dispo[0];
     var P = window.Corner69Paiement;
     return '<div class="choix" style="margin-bottom:16px">' +
@@ -1181,7 +1105,7 @@
     }
 
     host.innerHTML = tete + corps +
-      (ETAT.contactClient === "whatsapp" && etat === "attendu"
+      (ETAT.contactClient === "whatsapp"
         ? '<button class="btn btn--fantome" style="margin-top:10px" type="button" data-whatsapp="' +
           esc(c.ref) + '">Ouvrir WhatsApp avec ma commande</button>'
         : "") +
@@ -1244,6 +1168,8 @@
        bouton ne répondait plus du tout. On lit chaque champ s'il existe. */
     function v(el) { return el && typeof el.value === "string" ? el.value.trim() : ""; }
     var nom = v(f.nom), tel = v(f.tel), adr = v(f.adr);
+    if (!moyensPaiement().length) { dire("Aucun moyen de paiement n’est activé pour ce mode.", "ko"); return; }
+    if (moyensPaiement().indexOf(ETAT.paiement) === -1) ETAT.paiement = moyensPaiement()[0];
     if (nom.length < 2) {
       dire("Indiquez votre nom pour continuer.", "ko");
       var f0 = document.getElementById("cNom"); if (f0) f0.focus();
@@ -1271,7 +1197,7 @@
       var p = articleDe(x.id);
       var o = optionDe(p, x.option);
       return {
-        id: x.id, nom: p.nom, option: o ? o.nom : "",
+        id: x.id, nom: p.nom, option_id: o ? o.id : "", option: o ? o.nom : "",
         prix: o ? o.prix : prixDe(p), qte: x.qte
       };
     });
@@ -1302,15 +1228,30 @@
     }
     API.creerCommande(corps).then(function (r) {
       if (!r) throw new Error("La base n'a rien renvoyé.");
+      if (r.ok === false) throw new Error(r.erreur || "La commande a été refusée.");
       finir({
         ref: r.ref || r.reference,
         jeton: r.suivi_jeton || r.jeton || "",
         etape: Number(r.etape || 0),
+        statut: r.statut || "en_cours",
         cree_le: r.cree_le || new Date().toISOString(),
-        total: corps.total,
-        mode: corps.mode,
+        client_nom: corps.nom,
+        client_tel: corps.telephone,
         adresse: corps.adresse,
-        articles: articles,
+        code_postal: corps.codePostal,
+        ville: corps.ville,
+        creneau: corps.creneau,
+        note: corps.note,
+        sous_total: Number(r.sous_total === undefined ? corps.sousTotal : r.sous_total),
+        frais: Number(r.frais === undefined ? corps.frais : r.frais),
+        total: Number(r.total === undefined ? corps.total : r.total),
+        paiement: r.paiement || corps.paiement,
+        paye_etat: r.paye_etat || "attendu",
+        remise_parrainage: Number(r.remise_parrainage || 0),
+        code_parrain: r.code_parrain || corps.codeParrain,
+        contact: corps.contact,
+        mode: corps.mode,
+        articles: r.articles || articles,
         demo: false
       });
     }).catch(function (e) {
@@ -1335,6 +1276,7 @@
       client_nom: corps.nom,
       client_tel: corps.telephone,
       telegraph: "",
+      contact: corps.contact || "",
       adresse: corps.adresse,
       code_postal: corps.codePostal,
       ville: corps.ville,
@@ -1367,30 +1309,22 @@
   function finir(c) {
     ETAT.mesRefs = [c.ref].concat(ETAT.mesRefs.filter(function (r) { return r !== c.ref; })).slice(0, 20);
     ecrire(CLE.mesRefs, ETAT.mesRefs);
+    var jetonsSuivi = lire("corner69.suiviJetons", {}) || {};
+    var jetonNouveau = c.jeton || c.suivi_jeton || "";
+    if (jetonNouveau) jetonsSuivi[c.ref] = jetonNouveau;
+    Object.keys(jetonsSuivi).forEach(function (ref) {
+      if (ETAT.mesRefs.indexOf(ref) === -1) delete jetonsSuivi[ref];
+    });
+    ecrire("corner69.suiviJetons", jetonsSuivi);
     ETAT.panier = [];
     enregistrerPanier();
     ETAT.suivi = c;
-    /* Le message au commerçant part de son côté (Telegram).
-       Ici, si le client a choisi WhatsApp, on lui ouvre la
-       discussion : c'est lui qui envoie, donc c'est permis. */
-    if (window.Corner69Paiement) {
-      var P = window.Corner69Paiement;
-      var recapitulatif = P.messageClient(c, etapesRef());
-
-      /* Au commerçant : sur le canal qu'il a activé. */
-      notifierCommerçant(c, recapitulatif);
-      /* Au client : sur celui qu'il a choisi. */
-      notifierClientCommande(c, recapitulatif);
-
-      /* Une seule redirection WhatsApp, pour le client. */
-      if (ETAT.contactClient === "whatsapp" && !ETAT.whatsappOuvert) {
-        ETAT.whatsappOuvert = true;
-        ouvrirWhatsApp(c, recapitulatif);
-      }
-    }
-    /* Le tunnel ne s'arrête pas à la commande : on enchaîne sur
-       le paiement, comme dans le dépôt d'origine. La notification
-       partira plus loin, à la confirmation. */
+    /* Le webhook serveur prévient le commerçant. Si WhatsApp est
+       configuré, un bouton explicite sur l'écran de paiement ouvre
+       la discussion : le navigateur ne bloque pas une fenêtre tardive. */
+    ETAT.contactClient = c.contact || ETAT.contactClient;
+    /* Le tunnel enchaîne sur le paiement. Les alertes commerçant
+       sont déclenchées côté serveur par le webhook SQL. */
     ETAT.vue = "paiement";
     afficher();
     dire("Commande " + c.ref + " enregistrée", "ok");
@@ -1443,12 +1377,18 @@
     var ref = ETAT.mesRefs[0];
     chercherSuivi(ref).then(function (c) {
       if (!c) {
-        host.innerHTML = '<div class="bandeau bandeau--alerte">Commande ' + esc(ref) + ' introuvable dans cette boutique.</div>' +
+        var jetonsDisponibles = lire("corner69.suiviJetons", {}) || {};
+        var explication = API.enLigne && !jetonsDisponibles[ref]
+          ? "Le jeton sécurisé de suivi n’est pas enregistré sur cet appareil. Ouvrez le suivi depuis l’appareil utilisé lors de la commande."
+          : "Commande introuvable ou jeton de suivi invalide.";
+        host.innerHTML = '<div class="bandeau bandeau--alerte">' + esc(explication) + '</div>' +
           '<button class="btn btn--fantome" type="button" data-oublier-ref>Oublier cette référence</button>';
         var b = $("[data-oublier-ref]");
         if (b) b.addEventListener("click", function () {
           ETAT.mesRefs = ETAT.mesRefs.filter(function (r) { return r !== ref; });
           ecrire(CLE.mesRefs, ETAT.mesRefs);
+          var jt = lire("corner69.suiviJetons", {}) || {};
+          delete jt[ref]; ecrire("corner69.suiviJetons", jt);
           rendreSuivi();
         });
         return;
@@ -1476,13 +1416,15 @@
           (c.articles || []).map(function (a) {
             return '<p>' + a.qte + ' × ' + esc(a.nom) + (a.option ? " (" + esc(a.option) + ")" : "") + ' — ' + euros(a.prix * a.qte) + '</p>';
           }).join("") +
-          '<p style="margin-top:8px">Adresse : ' + esc(c.adresse) + '</p></div>' +
+          (c.mode === "meetup"
+            ? '<p style="margin-top:8px">Mode : Meet-up — retrait sur place</p>'
+            : '<p style="margin-top:8px">Adresse : ' + esc(c.adresse || "—") + (c.ville ? ", " + esc(c.ville) : "") + '</p>') + '</div>' +
         (c.ref && c.jeton
           ? '<button class="btn btn--fantome" type="button" data-ajouter-panier>Commander à nouveau</button>'
           : "");
       var b2 = $("[data-ajouter-panier]");
       if (b2) b2.addEventListener("click", function () {
-        (c.articles || []).forEach(function (a) { ajouter(a.id, null, a.qte); });
+        (c.articles || []).forEach(function (a) { ajouter(a.id, a.option_id || null, a.qte); });
         aller("panier");
       });
     });
@@ -1497,13 +1439,21 @@
       for (var k in e) if (Object.prototype.hasOwnProperty.call(e, k)) c[k] = e[k];
       c.ref = ref;
       c.demo = true;
+      ETAT.contactClient = c.contact || "";
       /* L'étape a pu être avancée depuis la gestion ou la tournée :
          on relit la valeur courante, pas celle de la commande. */
       if (typeof e.etape !== "undefined") c.etape = Number(e.etape || 0);
       if (e.statut) c.statut = e.statut;
       return Promise.resolve(c);
     }
-    return API.suivre(ref).catch(function () { return null; });
+    var jetons = lire("corner69.suiviJetons", {}) || {};
+    var jeton = jetons[ref] || "";
+    return API.suivre(ref, jeton).then(function (c) {
+      if (!c || c.ok === false) return null;
+      c.jeton = jeton;
+      ETAT.contactClient = c.contact || "";
+      return c;
+    }).catch(function () { return null; });
   }
 
   /* =======================================================

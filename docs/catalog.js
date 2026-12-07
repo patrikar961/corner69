@@ -176,7 +176,7 @@ var CORNER69_REGLAGES = {
   accroche: "Torréfié le jour même. Commandez la veille, on torréfie pour vous.",
   theme: "nuit-cafe",
   mini_app: "Corner69_bot/app",
-  contact: "@corner69",
+  contact: [],
   livraison: {
     mode: "livraison",
     frais: 3.50,

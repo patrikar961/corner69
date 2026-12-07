@@ -114,8 +114,8 @@
       livraison: base.livraison || {}, infos: base.infos || {},
       contact: [], parrainage: { actif: true, type: "pct", parrain: 10, filleul: 10, minimum: 20, max_remise: 30 }
     };
-    ETAT.contact = { };
-    ETAT.notif = {};
+    ETAT.contact = contactsVersObjet(ETAT.r.contact);
+    ETAT.notif = ETAT.r.notif || {};
     coque();
     rendre();
   }
@@ -130,6 +130,40 @@
       '</div>' +
       '<div id="gCorpsReglages"><div class="squelette" style="height:200px"></div></div>';
     $("#rQuitter").addEventListener("click", function () { garderMdp(""); rendreConnexion(); });
+  }
+
+  /* La base et le mode démo stockent les canaux publics sous forme
+     de liste. On les remappe en objet pour alimenter les champs. */
+  function contactsVersObjet(source) {
+    if (!Array.isArray(source)) return source && typeof source === "object" ? source : {};
+    return source.reduce(function (acc, c) {
+      if (!c || !c.cle) return acc;
+      var cle = c.cle === "mail" ? "email" : c.cle === "phone" ? "phone" : c.cle;
+      acc[cle] = c.valeur || "";
+      return acc;
+    }, {});
+  }
+
+  function construireCanaux() {
+    function canal(cle, nom, famille, valeur, type) {
+      var v = String(valeur || "").trim();
+      return { cle: cle, nom: nom, famille: famille, valeur: v, actif: v.length > 0, type: type || cle };
+    }
+    return [
+      canal("telegram", "Telegram", "notif", pseudoTelegram(val("#rTelegram")), "telegram"),
+      canal("whatsapp", "WhatsApp", "notif", tel(val("#rWhatsApp")), "whatsapp"),
+      canal("mail", "E-mail", "notif", val("#rEmail"), "mail"),
+      canal("sms", "SMS", "notif", tel(val("#rSms")), "sms"),
+      canal("phone", "Téléphone", "vitrine", tel(val("#rTelephone")), "phone"),
+      canal("site", "Site web", "vitrine", val("#rSite"), "site"),
+      canal("instagram", "Instagram", "vitrine", val("#rInstagram"), "instagram"),
+      canal("facebook", "Facebook", "vitrine", val("#rFacebook"), "facebook"),
+      canal("tiktok", "TikTok", "vitrine", val("#rTiktok"), "tiktok"),
+      canal("snapchat", "Snapchat", "vitrine", val("#rSnapchat"), "snapchat"),
+      canal("x", "X", "vitrine", val("#rX"), "x"),
+      canal("linkedin", "LinkedIn", "vitrine", val("#rLinkedin"), "linkedin"),
+      canal("youtube", "YouTube", "vitrine", val("#rYoutube"), "youtube")
+    ].filter(function (c) { return c.valeur.length > 0; });
   }
 
   function lire(cle, defaut) {
@@ -150,7 +184,7 @@
     API.reglagesGestion(mdp()).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Accès refusé.");
       ETAT.r = r.reglages || {};
-      ETAT.contact = ETAT.r.contact || {};
+      ETAT.contact = contactsVersObjet(ETAT.r.contact);
       ETAT.notif = ETAT.r.notif || {};
       rendre();
     }).catch(function (e) {
@@ -168,7 +202,7 @@
     var l = r.livraison || {};
     var i = r.infos || {};
     var mo = r.modes || { meetup: true, livraison: true, envoi: false, lieu_meetup: "" };
-    var ac = r.accueil || { actif: true, telegram: true, pota: false, delai: 3 };
+    var ac = r.accueil || { actif: true, telegram: true, potato: false, delai: 3 };
 
     $("#gCorpsReglages").innerHTML =
       /* --- Identité ------------------------------------------- */
@@ -183,26 +217,29 @@
       '<section class="r-bloc r-bloc--accent">' +
         '<h2 class="r-titre">Recevoir les commandes</h2>' +
         '<p class="r-aide">Où la boutique est prévenue à chaque nouvelle commande. ' +
-        'Ces coordonnées ne sont <b>jamais</b> montrées aux clients : elles servent à vous notifier.</p>' +
-        champ("rWhatsApp", "Numéro WhatsApp", c.whatsapp, "+33 6 12 34 56 78", "tel", "whatsapp") +
-        champ("rTelegram", "Telegram (pseudo ou lien)", c.telegram, "@maboutique ou https://t.me/maboutique", "text", "telegram") +
-        champ("rEmail", "E-mail de secours (optionnel)", c.email, "boutique@exemple.fr", "email") +
-        champ("rSms", "SMS (compte opérateur requis)", c.sms, "+33 6 12 34 56 78", "tel") +
-        '<p class="r-aide" style="margin:14px 0 6px"><b>Vos canaux publics</b> — ils s\'affichent ' +
-          'dans la page Infos de la boutique, en logos cliquables. ' +
-          'Un canal vide ou éteint ne s\'affiche pas.</p>' +
-        champ("rTelephone", "Téléphone", c.phone, "+33 6 12 34 56 78", "tel") +
-        champ("rSite", "Site web", c.site, "https://maboutique.fr") +
-        champ("rInstagram", "Instagram", c.instagram, "@maboutique") +
-        champ("rFacebook", "Facebook", c.facebook, "maboutique") +
-        champ("rTiktok", "TikTok", c.tiktok, "@maboutique") +
-        champ("rSnapchat", "Snapchat", c.snapchat, "maboutique") +
-        champ("rX", "X (Twitter)", c.x, "@maboutique") +
-        champ("rLinkedin", "LinkedIn", c.linkedin, "maboutique") +
-        champ("rYoutube", "YouTube", c.youtube, "@maboutique") +
-        '<div id="rTestZone"><button class="btn btn--fantome" type="button" id="rTest">' +
-          'Tester mes notifications</button></div>' +
-        '<p class="r-aide" id="rTestRes"></p>' +
+        'Le numéro WhatsApp est public pour permettre au client de vous envoyer sa commande. ' +
+        'Les autres coordonnées de notification restent privées et servent uniquement aux alertes de la boutique.</p>' +
+        '<details class="r-contacts-details">' +
+          '<summary><span><b>Coordonnées et réseaux sociaux</b><small>WhatsApp, Telegram, téléphone, site web, Instagram…</small></span><span class="r-details-chevron" aria-hidden="true">⌄</span></summary>' +
+          '<div class="r-contacts-details__contenu">' +
+            '<p class="r-aide">Les coordonnées de notification servent à prévenir la boutique. Les coordonnées publiques s\'affichent dans la page Infos. Un champ vide ne sera pas affiché.</p>' +
+            champ("rWhatsApp", "WhatsApp boutique (contact client)", c.whatsapp, "+33 6 12 34 56 78", "tel", "whatsapp") +
+            champ("rTelegram", "Telegram (activation des alertes)", c.telegram, "@salon ou identifiant du canal", "text", "telegram") +
+            champ("rEmail", "E-mail de secours (optionnel)", c.email, "boutique@exemple.fr", "email") +
+            champ("rSms", "SMS (compte opérateur requis)", c.sms, "+33 6 12 34 56 78", "tel") +
+            champ("rTelephone", "Téléphone public", c.phone, "+33 6 12 34 56 78", "tel") +
+            champ("rSite", "Site web", c.site, "https://maboutique.fr") +
+            champ("rInstagram", "Instagram", c.instagram, "@maboutique") +
+            champ("rFacebook", "Facebook", c.facebook, "maboutique") +
+            champ("rTiktok", "TikTok", c.tiktok, "@maboutique") +
+            champ("rSnapchat", "Snapchat", c.snapchat, "maboutique") +
+            champ("rX", "X (Twitter)", c.x, "@maboutique") +
+            champ("rLinkedin", "LinkedIn", c.linkedin, "maboutique") +
+            champ("rYoutube", "YouTube", c.youtube, "@maboutique") +
+            '<div id="rTestZone"><button class="btn btn--fantome" type="button" id="rTest">Tester mes notifications</button></div>' +
+            '<p class="r-aide" id="rTestRes"></p>' +
+          '</div>' +
+        '</details>' +
       '</section>' +
 
       /* --- Modes de service ------------------------------------ */
@@ -248,8 +285,8 @@
         '<span class="etiquette" style="margin-top:12px">Canaux cités dans le message</span>' +
         '<label class="pr-inter"><span>Telegram</span>' +
           '<input type="checkbox" id="aTelegram" ' + (ac.telegram ? 'checked' : '') + '></label>' +
-        '<label class="pr-inter"><span>Pota</span>' +
-          '<input type="checkbox" id="aPota" ' + (ac.pota ? 'checked' : '') + '></label>' +
+        '<label class="pr-inter"><span>Potato</span>' +
+          '<input type="checkbox" id="aPotato" ' + ((ac.potato !== undefined ? ac.potato : ac.pota) ? 'checked' : '') + '></label>' +
         '<div class="bloc-champ" style="margin-top:12px">' +
           '<label class="etiquette" for="aDelai">Délai avant affichage (secondes)</label>' +
           '<input class="champ" id="aDelai" type="number" min="0" max="30" value="' +
@@ -308,9 +345,49 @@
   /* =======================================================
      ACTIONS
      ======================================================= */
+  function accueilFormulaire() {
+    var delai = parseFloat((document.getElementById("aDelai") || {}).value || 3);
+    if (!isFinite(delai)) delai = 3;
+    return {
+      actif: !!(document.getElementById("aActif") || {}).checked,
+      telegram: !!(document.getElementById("aTelegram") || {}).checked,
+      potato: !!(document.getElementById("aPotato") || {}).checked,
+      delai: Math.max(0, Math.min(30, delai))
+    };
+  }
+
+  /* Enregistrement autonome du message d'installation : il ne doit
+     pas dépendre de la validation des modes, des contacts ou du reste. */
+  function enregistrerAccueil() {
+    var b = $("#aEnregistrer");
+    if (b) { b.disabled = true; b.textContent = "Enregistrement…"; }
+    var accueil = accueilFormulaire();
+    if (!API.enLigne) {
+      var local = lire("corner69.reglages.demo", {}) || {};
+      local.accueil = accueil;
+      ecrire("corner69.reglages.demo", local);
+      ETAT.r = Object.assign({}, ETAT.r || {}, local);
+      dire("Message d’installation enregistré (démo)", "ok");
+      if (b) { b.disabled = false; b.textContent = "Enregistrer le message"; }
+      return;
+    }
+    API.reglagesEcrire({ p_mot_de_passe: mdp(), p_reglages: { accueil: accueil } })
+      .then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
+        return API.reglagesGestion(mdp());
+      }).then(function (r) {
+        if (!r || !r.ok) throw new Error((r && r.erreur) || "Relecture impossible.");
+        ETAT.r = r.reglages || ETAT.r;
+        dire("Message d’installation enregistré", "ok");
+      }).catch(function (e) { dire(e.message, "ko"); })
+      .then(function () { if (b) { b.disabled = false; b.textContent = "Enregistrer le message"; } });
+  }
+
   function enregistrer() {
     var b = $("#rEnregistrer");
     if (b) { b.disabled = true; b.textContent = "Enregistrement…"; }
+
+    var accueil = accueilFormulaire();
 
     var charge = {
       p_mot_de_passe: mdp(),
@@ -319,13 +396,10 @@
         slogan: val("#rSlogan"),
         baseline: val("#rBaseline"),
         accroche: val("#rAccroche"),
-        theme: ETAT.r.theme || "nuit-cafe"
+        theme: ETAT.r.theme || "nuit-cafe",
+        accueil: accueil
       },
-      p_contact: {
-        whatsapp: tel(val("#rWhatsApp")),
-        telegram: pseudoTelegram(val("#rTelegram")),
-        email: val("#rEmail")
-      },
+      p_contact: construireCanaux(),
       p_notif: {
         whatsapp: !!tel(val("#rWhatsApp")),
         telegram: !!pseudoTelegram(val("#rTelegram")),
@@ -361,13 +435,6 @@
       return;
     }
 
-    var accueil = {
-      actif: !!(document.getElementById("aActif") || {}).checked,
-      telegram: !!(document.getElementById("aTelegram") || {}).checked,
-      pota: !!(document.getElementById("aPota") || {}).checked,
-      delai: Math.max(0, Math.min(30, parseFloat((document.getElementById("aDelai") || {}).value || 3)))
-    };
-
     if (!API.enLigne) {
       var r0 = ETAT.r || {};
       r0.nom = val("#rNom"); r0.slogan = val("#rSlogan");
@@ -382,29 +449,8 @@
       r0.infos.retrait = val("#rRetrait");
       /* Les canaux se construisent à partir des champs remplis :
          un canal vide et éteint ne doit pas apparaître côté client. */
-      function canal(cle, nom, famille, valeur, type) {
-        return {
-          cle: cle, nom: nom, famille: famille,
-          valeur: String(valeur || "").trim(),
-          actif: String(valeur || "").trim().length > 0,
-          type: type || cle
-        };
-      }
-      r0.contact = [
-        canal("telegram", "Telegram", "notif",   pseudoTelegram(val("#rTelegram")), "telegram"),
-        canal("whatsapp", "WhatsApp", "notif",   tel(val("#rWhatsApp")), "whatsapp"),
-        canal("mail",     "E-mail",   "notif",   val("#rEmail"), "mail"),
-        canal("sms",      "SMS",      "notif",   tel(val("#rSms")), "sms"),
-        canal("phone",    "Téléphone","vitrine", tel(val("#rTelephone")), "phone"),
-        canal("site",     "Site web", "vitrine", val("#rSite"), "site"),
-        canal("instagram","Instagram","vitrine", val("#rInstagram"), "instagram"),
-        canal("facebook", "Facebook", "vitrine", val("#rFacebook"), "facebook"),
-        canal("tiktok",   "TikTok",   "vitrine", val("#rTiktok"), "tiktok"),
-        canal("snapchat", "Snapchat", "vitrine", val("#rSnapchat"), "snapchat"),
-        canal("x",        "X",        "vitrine", val("#rX"), "x"),
-        canal("linkedin", "LinkedIn", "vitrine", val("#rLinkedin"), "linkedin"),
-        canal("youtube",  "YouTube",  "vitrine", val("#rYoutube"), "youtube")
-      ].filter(function (c) { return c.valeur.length > 0; });
+      r0.contact = construireCanaux();
+      ETAT.contact = contactsVersObjet(r0.contact);
       r0.modes = modes;
       r0.accueil = accueil;
       ecrire("corner69.reglages.demo", r0);
@@ -422,7 +468,7 @@
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
       dire("Réglages enregistrés", "ok");
       return API.reglagesGestion(mdp()).then(function (x) {
-        if (x && x.ok) { ETAT.r = x.reglages || ETAT.r; ETAT.contact = ETAT.r.contact || {}; ETAT.notif = ETAT.r.notif || {}; }
+        if (x && x.ok) { ETAT.r = x.reglages || ETAT.r; ETAT.contact = contactsVersObjet(ETAT.r.contact); ETAT.notif = ETAT.r.notif || {}; }
       });
     }).catch(function (e) { dire(e.message, "ko"); })
       .then(function () { if (b) { b.disabled = false; b.textContent = "Enregistrer les réglages"; } });
@@ -471,6 +517,7 @@
      ======================================================= */
   document.addEventListener("click", function (e) {
     if (e.target.closest("#rEnregistrer")) { enregistrer(); return; }
+    if (e.target.closest("#aEnregistrer")) { enregistrerAccueil(); return; }
     if (e.target.closest("#rChangeMdp")) { changerMdp(); return; }
     if (e.target.closest("#rTest")) { tester(); return; }
 
