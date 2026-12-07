@@ -168,6 +168,7 @@
     var l = r.livraison || {};
     var i = r.infos || {};
     var mo = r.modes || { meetup: true, livraison: true, envoi: false, lieu_meetup: "" };
+    var ac = r.accueil || { actif: true, telegram: true, pota: false, delai: 3 };
 
     $("#gCorpsReglages").innerHTML =
       /* --- Identité ------------------------------------------- */
@@ -186,11 +187,19 @@
         champ("rWhatsApp", "Numéro WhatsApp", c.whatsapp, "+33 6 12 34 56 78", "tel", "whatsapp") +
         champ("rTelegram", "Telegram (pseudo ou lien)", c.telegram, "@maboutique ou https://t.me/maboutique", "text", "telegram") +
         champ("rEmail", "E-mail de secours (optionnel)", c.email, "boutique@exemple.fr", "email") +
+        champ("rSms", "SMS (compte opérateur requis)", c.sms, "+33 6 12 34 56 78", "tel") +
         '<p class="r-aide" style="margin:14px 0 6px"><b>Vos canaux publics</b> — ils s\'affichent ' +
-          'dans la page Infos, en logos cliquables.</p>' +
+          'dans la page Infos de la boutique, en logos cliquables. ' +
+          'Un canal vide ou éteint ne s\'affiche pas.</p>' +
         champ("rTelephone", "Téléphone", c.phone, "+33 6 12 34 56 78", "tel") +
         champ("rSite", "Site web", c.site, "https://maboutique.fr") +
         champ("rInstagram", "Instagram", c.instagram, "@maboutique") +
+        champ("rFacebook", "Facebook", c.facebook, "maboutique") +
+        champ("rTiktok", "TikTok", c.tiktok, "@maboutique") +
+        champ("rSnapchat", "Snapchat", c.snapchat, "maboutique") +
+        champ("rX", "X (Twitter)", c.x, "@maboutique") +
+        champ("rLinkedin", "LinkedIn", c.linkedin, "maboutique") +
+        champ("rYoutube", "YouTube", c.youtube, "@maboutique") +
         '<div id="rTestZone"><button class="btn btn--fantome" type="button" id="rTest">' +
           'Tester mes notifications</button></div>' +
         '<p class="r-aide" id="rTestRes"></p>' +
@@ -226,6 +235,29 @@
         champ("rMinimum", "Minimum de commande (€)", l.minimum, "15", "number") +
         champ("rCreneaux", "Créneaux (séparés par une virgule)", (l.creneaux || []).join(", "), "12h–14h, 18h–20h30") +
         champ("rRetrait", "Adresse de retrait", i.retrait, "12 rue du Port, Lorient") +
+      '</section>' +
+
+      /* --- Message d'accueil ----------------------------------- */
+      '<section class="r-bloc">' +
+        '<h2 class="r-titre">Message d\'accueil</h2>' +
+        '<p class="r-aide">À l\'ouverture de la boutique, un panneau propose au visiteur ' +
+          'd\'installer la boutique sur son écran d\'accueil : plus besoin de repasser par ' +
+          'une application à la prochaine commande. Il ne revient plus une fois fermé.</p>' +
+        '<label class="pr-inter"><span>Activer le message</span>' +
+          '<input type="checkbox" id="aActif" ' + (ac.actif ? 'checked' : '') + '></label>' +
+        '<span class="etiquette" style="margin-top:12px">Canaux cités dans le message</span>' +
+        '<label class="pr-inter"><span>Telegram</span>' +
+          '<input type="checkbox" id="aTelegram" ' + (ac.telegram ? 'checked' : '') + '></label>' +
+        '<label class="pr-inter"><span>Pota</span>' +
+          '<input type="checkbox" id="aPota" ' + (ac.pota ? 'checked' : '') + '></label>' +
+        '<div class="bloc-champ" style="margin-top:12px">' +
+          '<label class="etiquette" for="aDelai">Délai avant affichage (secondes)</label>' +
+          '<input class="champ" id="aDelai" type="number" min="0" max="30" value="' +
+            (ac.delai === undefined ? 3 : ac.delai) + '">' +
+          '<p class="r-aide">0 = tout de suite. Un petit délai laisse le visiteur voir ' +
+            'la boutique d\'abord.</p></div>' +
+        '<button class="btn btn--accent" type="button" id="aEnregistrer">' +
+          'Enregistrer le message</button>' +
       '</section>' +
 
       /* --- Apparence + compte ---------------------------------- */
@@ -329,6 +361,13 @@
       return;
     }
 
+    var accueil = {
+      actif: !!(document.getElementById("aActif") || {}).checked,
+      telegram: !!(document.getElementById("aTelegram") || {}).checked,
+      pota: !!(document.getElementById("aPota") || {}).checked,
+      delai: Math.max(0, Math.min(30, parseFloat((document.getElementById("aDelai") || {}).value || 3)))
+    };
+
     if (!API.enLigne) {
       var r0 = ETAT.r || {};
       r0.nom = val("#rNom"); r0.slogan = val("#rSlogan");
@@ -352,14 +391,22 @@
         };
       }
       r0.contact = [
-        canal("telegram", "Telegram", "notif",  pseudoTelegram(val("#rTelegram")), "telegram"),
-        canal("whatsapp", "WhatsApp", "notif",  tel(val("#rWhatsApp")), "whatsapp"),
-        canal("mail",     "E-mail",   "notif",  val("#rEmail"), "mail"),
+        canal("telegram", "Telegram", "notif",   pseudoTelegram(val("#rTelegram")), "telegram"),
+        canal("whatsapp", "WhatsApp", "notif",   tel(val("#rWhatsApp")), "whatsapp"),
+        canal("mail",     "E-mail",   "notif",   val("#rEmail"), "mail"),
+        canal("sms",      "SMS",      "notif",   tel(val("#rSms")), "sms"),
         canal("phone",    "Téléphone","vitrine", tel(val("#rTelephone")), "phone"),
         canal("site",     "Site web", "vitrine", val("#rSite"), "site"),
-        canal("instagram","Instagram","vitrine", val("#rInstagram"), "instagram")
+        canal("instagram","Instagram","vitrine", val("#rInstagram"), "instagram"),
+        canal("facebook", "Facebook", "vitrine", val("#rFacebook"), "facebook"),
+        canal("tiktok",   "TikTok",   "vitrine", val("#rTiktok"), "tiktok"),
+        canal("snapchat", "Snapchat", "vitrine", val("#rSnapchat"), "snapchat"),
+        canal("x",        "X",        "vitrine", val("#rX"), "x"),
+        canal("linkedin", "LinkedIn", "vitrine", val("#rLinkedin"), "linkedin"),
+        canal("youtube",  "YouTube",  "vitrine", val("#rYoutube"), "youtube")
       ].filter(function (c) { return c.valeur.length > 0; });
       r0.modes = modes;
+      r0.accueil = accueil;
       ecrire("corner69.reglages.demo", r0);
       ETAT.r = r0;
       if (window.Corner69Theme) window.Corner69Theme.appliquer(r0.theme);

@@ -911,30 +911,41 @@
     var rayons = {};
     liste.forEach(function (p) { rayons[p.rayon] = (rayons[p.rayon] || 0) + 1; });
 
+    /* Le formulaire sert à deux choses : ajouter, ou corriger un
+       produit existant. Les champs se pré-remplissent dans le
+       second cas, et le titre change. */
+    var ed = produitEnEdition;
+    var v = ed || { nom: "", rayon: "", emoji: "☕", prix: "", format: "", description: "" };
+
     $("#gCorpsGestion").innerHTML =
       '<div class="r-bloc r-bloc--accent">' +
-        '<h2 class="r-titre">Ajouter un produit</h2>' +
-        '<p class="r-aide">Il apparaît aussitôt dans la boutique. En mode démonstration, ' +
-          'il reste dans ce navigateur ; en ligne, il part dans la base.</p>' +
+        '<h2 class="r-titre">' + (ed ? "Modifier le produit" : "Ajouter un produit") + '</h2>' +
+        '<p class="r-aide">' + (ed
+          ? "Corrigez ce qui doit l\'être, puis enregistrez. La boutique suit aussitôt."
+          : "Il apparaît aussitôt dans la boutique. En mode démonstration, " +
+            "il reste dans ce navigateur ; en ligne, il part dans la base.") + '</p>' +
         '<div class="bloc-champ"><label class="etiquette" for="pNom">Nom</label>' +
-          '<input class="champ" id="pNom" placeholder="Kenya Nyeri"></div>' +
+          '<input class="champ" id="pNom" value="' + esc(v.nom) + '" placeholder="Kenya Nyeri"></div>' +
         '<div style="display:flex;gap:9px">' +
           '<div class="bloc-champ" style="flex:1"><label class="etiquette" for="pRayon">Rayon</label>' +
-            '<input class="champ" id="pRayon" list="lRayons" placeholder="cafes-grains"></div>' +
+            '<input class="champ" id="pRayon" list="lRayons" value="' + esc(v.rayon) +
+              '" placeholder="cafes-grains"></div>' +
           '<div class="bloc-champ" style="flex:0 0 110px"><label class="etiquette" for="pEmoji">Emoji</label>' +
-            '<input class="champ" id="pEmoji" value="☕"></div>' +
+            '<input class="champ" id="pEmoji" value="' + esc(v.emoji || "☕") + '"></div>' +
         '</div>' +
         '<datalist id="lRayons">' + Object.keys(rayons).map(function (r) {
           return '<option value="' + esc(r) + '">';
         }).join("") + '</datalist>' +
         '<div style="display:flex;gap:9px">' +
           '<div class="bloc-champ" style="flex:1"><label class="etiquette" for="pPrix">Prix (€)</label>' +
-            '<input class="champ" id="pPrix" type="number" step="0.10" placeholder="12.90"></div>' +
+            '<input class="champ" id="pPrix" type="number" step="0.10" value="' +
+              esc(v.prix === "" ? "" : v.prix) + '" placeholder="12.90"></div>' +
           '<div class="bloc-champ" style="flex:1"><label class="etiquette" for="pFormat">Format</label>' +
-            '<input class="champ" id="pFormat" placeholder="250 g"></div>' +
+            '<input class="champ" id="pFormat" value="' + esc(v.format || "") + '" placeholder="250 g"></div>' +
         '</div>' +
         '<div class="bloc-champ"><label class="etiquette" for="pDesc">Description</label>' +
-          '<textarea class="champ" id="pDesc" rows="2" placeholder="Notes, origine, conseils…"></textarea></div>' +
+          '<textarea class="champ" id="pDesc" rows="2" placeholder="Notes, origine, conseils…">' +
+            esc(v.description || "") + '</textarea></div>' +
 
         '<div class="bloc-champ">' +
           '<label class="etiquette" for="pPhoto">Photos du produit</label>' +
@@ -956,7 +967,10 @@
           '<br><small class="r-aide" style="margin:0">Il s\'affichera en grand en haut du catalogue.</small></span>' +
           '<input type="checkbox" id="pEnAvant"></label>' +
 
-        '<button class="btn btn--accent" type="button" id="pAjouter">Ajouter au catalogue</button>' +
+        '<button class="btn btn--accent" type="button" id="pAjouter">' +
+          (ed ? "Enregistrer les modifications" : "Ajouter au catalogue") + '</button>' +
+        (ed ? '<button class="btn btn--fantome" style="margin-top:9px" type="button" id="pAnnuler">' +
+              'Annuler la modification</button>' : "") +
       '</div>' +
 
       blocBandeau(liste) +
@@ -969,6 +983,7 @@
             '<span class="g-prod__meta">' + esc(p.rayon) + ' · ' + esc(p.format || "") +
             ' · ' + euros(p.prix) + (rupture ? ' · épuisé' : '') + '</span></span>' +
           '<span style="display:flex;gap:6px">' +
+            '<button class="btn btn--accent btn--mini" type="button" data-pmodif="' + esc(p.id) + '">Modifier</button>' +
             '<button class="btn btn--fantome btn--mini" type="button" data-pstock="' + esc(p.id) + '" ' +
               'data-vers="' + (rupture ? "disponible" : "rupture") + '">' +
               (rupture ? "Remettre" : "Épuiser") + '</button>' +
@@ -981,6 +996,33 @@
   }
 
   var mediasEnAttente = [];
+  /* Le produit en cours de modification. Vide = on ajoute. */
+  var produitEnEdition = null;
+
+  function produitParId(id) {
+    var l = catalogueEditable();
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  }
+
+  /* Ouvre le formulaire pré-rempli avec le produit choisi. */
+  function ouvrirEdition(id) {
+    var p = produitParId(id);
+    if (!p) { dire("Produit introuvable.", "ko"); return; }
+    produitEnEdition = p;
+    mediasEnAttente = (p.medias && p.medias.slice()) || [];
+    rendreEditeur();
+    var t = document.getElementById("pNom");
+    if (t) { t.focus(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    dire("Modification de « " + p.nom + " » — corrigez puis enregistrez", "");
+  }
+
+  function annulerEdition() {
+    produitEnEdition = null;
+    mediasEnAttente = [];
+    rendreEditeur();
+    dire("Modification annulée", "");
+  }
 
   /* =======================================================
      PHOTOS DU PRODUIT
@@ -1077,6 +1119,10 @@
         'Elle s\'affiche en haut du catalogue, cliquable pour ouvrir la fiche.</p>' +
       '<label class="pr-inter"><span>Activer le bandeau</span>' +
         '<input type="checkbox" id="bActif" ' + (actif ? 'checked' : '') + '></label>' +
+      '<label class="pr-inter"><span><b>Photo défilante</b><br>' +
+        '<small class="r-aide" style="margin:0">Les photos du produit se succèdent toutes les 4 secondes. ' +
+        'S\'il n\'y en a qu\'une, rien ne change.</small></span>' +
+        '<input type="checkbox" id="bDefilant" ' + (b.defilant ? 'checked' : '') + '></label>' +
       '<div class="bloc-champ" style="margin-top:11px">' +
         '<label class="etiquette" for="bProduit">Produit mis en avant</label>' +
         '<select class="champ" id="bProduit">' +
@@ -1107,6 +1153,7 @@
   function enregistrerBandeau() {
     var b = {
       actif: !!(document.getElementById("bActif") || {}).checked,
+      defilant: !!(document.getElementById("bDefilant") || {}).checked,
       produit: ((document.getElementById("bProduit") || {}).value || ""),
       titre: ((document.getElementById("bTitre") || {}).value || "").trim(),
       texte: ((document.getElementById("bTexte") || {}).value || "").trim(),
@@ -1125,6 +1172,30 @@
     if (!isFinite(prix) || prix <= 0) { dire("Indiquez un prix valide.", "ko"); return; }
 
     var liste = catalogueEditable();
+
+    /* Modification d'un produit existant : on remplace ses valeurs
+       sans toucher à son identifiant, sinon le panier et les
+       commandes en cours perdraient la référence. */
+    if (produitEnEdition) {
+      for (var k = 0; k < liste.length; k++) {
+        if (liste[k].id !== produitEnEdition.id) continue;
+        liste[k].nom = nom.trim();
+        liste[k].rayon = rayon.trim() || "divers";
+        liste[k].emoji = ((document.getElementById("pEmoji") || {}).value || "🛒").trim();
+        liste[k].format = ((document.getElementById("pFormat") || {}).value || "").trim();
+        liste[k].prix = prix;
+        liste[k].description = ((document.getElementById("pDesc") || {}).value || "").trim();
+        liste[k].medias = mediasEnAttente.slice();
+        break;
+      }
+      ecrireProduits(liste);
+      dire("« " + nom.trim() + " » mis à jour", "ok");
+      produitEnEdition = null;
+      mediasEnAttente = [];
+      rendreEditeur();
+      return;
+    }
+
     var id = nom.trim().toLowerCase()
       .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -1423,6 +1494,11 @@
     if (t.closest("#bEnregistrer")) { enregistrerBandeau(); return; }
     var mr = t.closest("[data-media-retire]");
     if (mr) { retirerMedia(Number(mr.getAttribute("data-media-retire"))); return; }
+
+    if (t.closest("#pAnnuler")) { annulerEdition(); return; }
+
+    var pm = t.closest("[data-pmodif]");
+    if (pm) { ouvrirEdition(pm.getAttribute("data-pmodif")); return; }
 
     if (t.closest("#pAjouter")) { ajouterProduit(); return; }
 

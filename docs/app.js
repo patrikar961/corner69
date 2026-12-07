@@ -353,16 +353,57 @@
     if (!p) return "";
     var photo = b.photo || (p.medias && p.medias[0]) || "";
     if (!photo) return "";
-    return '<button class="banniere" type="button" data-ouvrir="' + esc(p.id) + '">' +
-      '<img src="' + esc(photo) + '" alt="" loading="lazy">' +
+
+    /* Photo défilante : toutes les photos du produit se succèdent.
+       S'il n'y en a qu'une, rien ne change. */
+    var photos = [];
+    if (b.photo) photos.push(b.photo);
+    if (p.medias) p.medias.forEach(function (m) { if (photos.indexOf(m) === -1) photos.push(m); });
+    if (!b.defilant || photos.length < 2) photos = [photo];
+
+    var images = photos.map(function (m, i) {
+      return '<img src="' + esc(m) + '" alt="" loading="lazy"' +
+        (i === 0 ? '' : ' class="banniere__img--cache"') +
+        ' data-banniere-img="' + i + '">';
+    }).join("");
+
+    var points = photos.length > 1
+      ? '<span class="banniere__points">' + photos.map(function (m, i) {
+          return '<i' + (i === 0 ? ' class="actif"' : '') + ' data-banniere-point="' + i + '"></i>';
+        }).join("") + '</span>'
+      : "";
+
+    return '<button class="banniere" type="button" data-ouvrir="' + esc(p.id) + '"' +
+        (photos.length > 1 ? ' data-defilant="' + photos.length + '"' : "") + '>' +
+      images +
       '<span class="banniere__voile"></span>' +
       '<span class="banniere__txt">' +
         (b.titre ? '<span class="banniere__titre">' + esc(b.titre) + '</span>' : "") +
         '<span class="banniere__nom">' + esc(p.nom) + '</span>' +
         (b.texte ? '<span class="banniere__accroche">' + esc(b.texte) + '</span>' : "") +
         '<span class="banniere__prix">' + euros(prixDe(p)) + '</span>' +
-      '</span>' +
+      '</span>' + points +
     '</button>';
+  }
+
+  /* Fait tourner les photos du bandeau, une toutes les 4 secondes. */
+  var minuteurBanniere = null;
+  function lancerDefilementBanniere() {
+    if (minuteurBanniere) { clearInterval(minuteurBanniere); minuteurBanniere = null; }
+    var b = document.querySelector("[data-defilant]");
+    if (!b) return;
+    var n = Number(b.getAttribute("data-defilant"));
+    var i = 0;
+    minuteurBanniere = setInterval(function () {
+      if (!document.body.contains(b)) { clearInterval(minuteurBanniere); minuteurBanniere = null; return; }
+      i = (i + 1) % n;
+      b.querySelectorAll("[data-banniere-img]").forEach(function (img, k) {
+        img.classList.toggle("banniere__img--cache", k !== i);
+      });
+      b.querySelectorAll("[data-banniere-point]").forEach(function (pt, k) {
+        pt.classList.toggle("actif", k === i);
+      });
+    }, 4000);
   }
 
   function rendreBoutique() {
@@ -373,6 +414,7 @@
     $("#herosNote").textContent = (r.livraison && r.livraison.zone) ? ("Livraison : " + r.livraison.zone) : "";
     $("#compteProduits").textContent = l.length + (l.length > 1 ? " références" : " référence");
     $("#banniere") && ($("#banniere").innerHTML = blocBandeauBoutique());
+    lancerDefilementBanniere();
     $("#grille").innerHTML = l.length
       ? l.map(carteHTML).join("")
       : '<div class="vide" style="grid-column:1/-1"><p class="vide__ico">🔍</p><p>Aucun produit ne correspond.</p></div>';
@@ -551,6 +593,83 @@
     if (tgi) ETAT.idTelegram = tgi.value.trim();
     ETAT.profil = p;
     return p;
+  }
+
+  /* =======================================================
+     MESSAGE D'ACCUEIL
+     À l'ouverture, un panneau propose d'installer la boutique
+     sur l'écran d'accueil : plus besoin de repasser par une
+     application à la prochaine commande. Le commerçant
+     l'active dans ses Réglages, et choisit les canaux cités.
+     Il ne revient plus une fois fermé.
+     ======================================================= */
+  var CLE_ACCUEIL_VU = "corner69.accueil.vu";
+
+  function accueilReglages() {
+    var r = (ETAT.reglages && ETAT.reglages.accueil) || null;
+    if (r) return r;
+    try {
+      var reg = JSON.parse(localStorage.getItem("corner69.reglages.demo")) || {};
+      return reg.accueil || { actif: true, telegram: true, pota: false, delai: 3 };
+    } catch (e) { return { actif: true, telegram: true, pota: false, delai: 3 }; }
+  }
+
+  function surTelephone() {
+    return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+  }
+
+  function phraseCanaux(a) {
+    var l = [];
+    if (a.telegram) l.push("Telegram");
+    if (a.pota) l.push("Pota");
+    if (!l.length) return "";
+    if (l.length === 1) return "Plus besoin de rouvrir " + l[0] + " :";
+    return "Plus besoin de rouvrir " + l[0] + " ou " + l[1] + " :";
+  }
+
+  /* Le nom du commerce vient des Réglages : « CORNER69 » aujourd'hui,
+     le nom du prochain client demain. Jamais écrit en dur. */
+  function nomBoutique() {
+    var r = ETAT.reglages || {};
+    return r.nom || (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.nom) || "la boutique";
+  }
+
+  function proposerAccueil() {
+    var a = accueilReglages();
+    if (!a.actif) return;
+    /* Dans Telegram, la mini app est déjà là : l'invite n'a pas de sens. */
+    if (tg) return;
+    /* Sur ordinateur non plus : la manœuvre est propre au téléphone. */
+    if (!surTelephone()) return;
+    if (lire(CLE_ACCUEIL_VU, false)) return;
+
+    var delai = Math.max(0, Number(a.delai === undefined ? 3 : a.delai)) * 1000;
+    setTimeout(function () {
+      if (lire(CLE_ACCUEIL_VU, false)) return;
+      var z = document.createElement("div");
+      z.className = "accueil-invite";
+      z.id = "accueilInvite";
+      var nom = nomBoutique();
+      z.innerHTML =
+        '<div class="accueil-invite__boite">' +
+          '<p class="accueil-invite__titre">Commandez plus vite la prochaine fois</p>' +
+          '<p class="accueil-invite__txt">' +
+            (phraseCanaux(a)
+              ? esc(phraseCanaux(a)) + ' ajoutez ' + esc(nom) + ' à votre écran d\'accueil, ' +
+                'et votre boutique est à un appui.'
+              : 'Ajoutez ' + esc(nom) + ' à votre écran d\'accueil : ' +
+                'votre boutique sera à un appui.') +
+          '</p>' +
+          '<div class="accueil-invite__etapes">' +
+            '<span><i>1</i> Appuyez sur <b>Partager</b> en bas de l\'écran</span>' +
+            '<span><i>2</i> Choisissez <b>Sur l\'écran d\'accueil</b></span>' +
+          '</div>' +
+          '<button class="btn btn--accent" type="button" data-accueil-ok>J\'ai compris</button>' +
+          '<button class="btn btn--fantome" type="button" data-accueil-non>Ne plus afficher</button>' +
+        '</div>';
+      document.body.appendChild(z);
+      requestAnimationFrame(function () { z.classList.add("ouverte"); });
+    }, delai);
   }
 
   /* =======================================================
@@ -1754,6 +1873,13 @@
         return;
       }
 
+      if (t.closest("[data-accueil-ok]") || t.closest("[data-accueil-non]")) {
+        ecrire(CLE_ACCUEIL_VU, true);
+        var z0 = document.getElementById("accueilInvite");
+        if (z0) { z0.classList.remove("ouverte"); setTimeout(function () { z0.remove(); }, 260); }
+        return;
+      }
+
       var cp = t.closest("[data-copie]");
       if (cp) {
         var texte = cp.getAttribute("data-copie");
@@ -1866,6 +1992,7 @@
       }
       majPastille();
       afficher();
+      proposerAccueil();
       var ce = $("#chargeEcran");
       if (ce) { ce.classList.add("fini"); setTimeout(function () { ce.remove(); }, 320); }
     });
