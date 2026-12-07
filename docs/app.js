@@ -168,6 +168,8 @@
     /* Le thème choisi par le commerçant s'applique à toute la boutique. */
     var th = lire("corner69.theme", null);
     if (th && window.Corner69Theme) window.Corner69Theme.appliquer(th);
+    var layoutCatalogue = lire("corner69.catalogue.layout", (ETAT.reglages && ETAT.reglages.infos && ETAT.reglages.infos.catalogue_layout) || "grid");
+    document.documentElement.setAttribute("data-catalog-layout", layoutCatalogue);
     ETAT.panier = lire(CLE.panier, []) || [];
     ETAT.mesRefs = lire(CLE.mesRefs, []) || [];
     ETAT.profil = lire(CLE.profil, { nom: "", telephone: "", adresse: "", codePostal: "", ville: "" }) || {};
@@ -184,6 +186,10 @@
       if (r[0] && r[0].length) ETAT.produits = r[0].map(normaliser);
       if (r[1]) ETAT.reglages = Object.assign({}, ETAT.reglages, r[1]);
       if (r[2]) ETAT.avis = r[2];
+      if (r[1] && r[1].infos && r[1].infos.catalogue_layout) {
+        document.documentElement.setAttribute("data-catalog-layout", r[1].infos.catalogue_layout);
+        ecrire("corner69.catalogue.layout", r[1].infos.catalogue_layout);
+      }
     }).catch(function () {});
   }
 
@@ -572,7 +578,7 @@
      l'active dans ses Réglages, et choisit les canaux cités.
      Il ne revient plus une fois fermé.
      ======================================================= */
-  var CLE_ACCUEIL_VU = "corner69.accueil.v2.vu";
+  var CLE_ACCUEIL_VU = "corner69.accueil.v3.vu";
 
   function accueilReglages() {
     var r = (ETAT.reglages && ETAT.reglages.accueil) || null;
@@ -589,7 +595,12 @@
       actif: r.actif !== false,
       telegram: r.telegram !== false,
       potato: r.potato !== undefined ? !!r.potato : !!r.pota,
-      delai: r.delai === undefined ? 3 : r.delai
+      delai: r.delai === undefined ? 3 : r.delai,
+      titre: r.titre || "Ajouter à l’écran d’accueil",
+      commentaire: r.commentaire || "Installez la boutique sur votre écran d’accueil pour y accéder en un clic, afin d’y accéder rapidement et de l’ouvrir directement depuis votre écran d’accueil.",
+      bouton: r.bouton || "J’ai compris", style: r.style || "gold", taille: r.taille || "standard", cadre: r.cadre || "round",
+      fond: r.fond || "#15141b", bordure: r.bordure || "#c69a50", accent: r.accent || "#e9a83b", icone: r.icone || "＋",
+      duree: r.duree || "0", frequence: r.frequence || "once"
     };
   }
 
@@ -637,7 +648,10 @@
     var dejaInstallee = navigator.standalone === true ||
       (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
     if (dejaInstallee || !surTelephone()) return;
-    if (lire(CLE_ACCUEIL_VU, false)) return;
+    var frequence = a.frequence || "once", cleJour = "corner69.accueil.jour";
+    if (frequence === "session" && sessionStorage.getItem("corner69.accueil.session")) return;
+    if (frequence === "day" && localStorage.getItem(cleJour) === new Date().toISOString().slice(0,10)) return;
+    if (frequence === "once" && lire(CLE_ACCUEIL_VU, false)) return;
 
     var delai = Math.max(0, Math.min(30, Number(a.delai === undefined ? 3 : a.delai) || 0)) * 1000;
     window.setTimeout(function () {
@@ -655,21 +669,31 @@
           '<span><i>2</i><span><b>Sur l’écran d’accueil</b><small>Choisissez cette option dans le menu, puis validez avec Ajouter</small></span></span>'
         : '<span><i>1</i><span><b>Ouvrez le menu du navigateur</b><small>Appuyez sur ⋮ ou sur le bouton de partage</small></span></span>' +
           '<span><i>2</i><span><b>Ajouter à l’écran d’accueil</b><small>Suivez la confirmation proposée par votre navigateur</small></span></span>';
+      z.classList.add("accueil-invite--" + (a.style || "gold"), "accueil-invite--" + (a.taille || "standard"), "accueil-invite--" + (a.cadre || "round"));
+      z.style.setProperty("--accueil-fond", a.fond || "#15141b");
+      z.style.setProperty("--accueil-bordure", a.bordure || "#c69a50");
+      z.style.setProperty("--accueil-accent", a.accent || "#e9a83b");
       z.innerHTML =
         '<div class="accueil-invite__boite">' +
           '<button class="accueil-invite__fermer" type="button" data-accueil-ok aria-label="Fermer">×</button>' +
-          '<div class="accueil-invite__icone" aria-hidden="true">▣</div>' +
+          '<div class="accueil-invite__icone" aria-hidden="true">' + esc(a.icone) + '</div>' +
           '<div class="accueil-invite__contenu">' +
-            '<p class="accueil-invite__titre" id="accueilInviteTitre">Ajouter à l’écran d’accueil</p>' +
-            '<p class="accueil-invite__txt">' +
-              (ios ? 'Sur iPhone / iPad avec Safari :' : 'Pour retrouver ' + esc(nom) + ' directement depuis votre écran d’accueil :') +
-            '</p>' +
+            '<p class="accueil-invite__titre" id="accueilInviteTitre">' + esc(a.titre) + '</p>' +
+            '<p class="accueil-invite__txt">' + (ios ? 'Sur iPhone / iPad avec Safari :' : 'Pour retrouver ' + esc(nom) + ' directement depuis votre écran d’accueil :') + '</p>' +
             '<div class="accueil-invite__etapes">' + etapes + '</div>' +
-            '<button class="btn btn--accent accueil-invite__ok" type="button" data-accueil-ok>J’ai compris</button>' +
+            '<div class="accueil-invite__raison"><b>Pourquoi ?</b><p>' + esc(a.commentaire) + '</p>' + (phraseCanaux(a) ? '<small class="accueil-invite__canaux">' + esc(phraseCanaux(a)) + '</small>' : '') + '</div>' +
+            '<button class="btn btn--accent accueil-invite__ok" type="button" data-accueil-ok>' + esc(a.bouton) + '</button>' +
           '</div>' +
         '</div>';
       document.body.appendChild(z);
+      if (frequence === "once") ecrire(CLE_ACCUEIL_VU, true);
+      if (frequence === "session") { try { sessionStorage.setItem("corner69.accueil.session", "1"); } catch (x) {} }
+      if (frequence === "day") { try { localStorage.setItem(cleJour, new Date().toISOString().slice(0,10)); } catch (x) {} }
       requestAnimationFrame(function () { z.classList.add("ouverte"); });
+      var duree = Math.max(0, Math.min(60, Number(a.duree) || 0));
+      if (duree > 0) window.setTimeout(function(){
+        if (z.isConnected) { z.classList.remove("ouverte"); window.setTimeout(function(){ if(z.isConnected)z.remove(); },260); }
+      }, duree * 1000);
     }, delai);
   }
 
@@ -984,7 +1008,7 @@
       'Votre commande est déjà enregistrée. Ce bouton ouvre WhatsApp avec un message prêt : ' +
       'il ne part que si vous appuyez sur « Envoyer » dans WhatsApp.</div>' +
       '<button class="btn btn--accent" style="margin-top:10px" type="button" data-whatsapp="' + esc(c.ref) + '">' +
-      '💬 Ouvrir WhatsApp avec ma commande</button>';
+      '💬 Notifier le vendeur instantanément</button>';
   }
 
   /* Ouvre la discussion WhatsApp, message pré-rempli. C'est le
@@ -1968,7 +1992,10 @@
       }
 
       if (t.closest("[data-accueil-ok]") || t.closest("[data-accueil-non]")) {
-        ecrire(CLE_ACCUEIL_VU, true);
+        var ar = accueilReglages(), fr = ar.frequence || "once";
+        if (fr === "once") ecrire(CLE_ACCUEIL_VU, true);
+        if (fr === "session") { try { sessionStorage.setItem("corner69.accueil.session", "1"); } catch (x) {} }
+        if (fr === "day") { try { localStorage.setItem("corner69.accueil.jour", new Date().toISOString().slice(0,10)); } catch (x) {} }
         var z0 = document.getElementById("accueilInvite");
         if (z0) { z0.classList.remove("ouverte"); setTimeout(function () { z0.remove(); }, 260); }
         return;

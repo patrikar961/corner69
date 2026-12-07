@@ -144,3 +144,38 @@ Cette V9 est une **démo locale de recette**, pas une version de production. Les
 | Médias et identité visuelle | PARTIELLEMENT VALIDÉ | Références préservées ; photothèque réelle absente de l'archive |
 | Suivi transporteur externe | NON VALIDÉ / NON IMPLÉMENTÉ | Champs absents du modèle actuel |
 | Supabase, RLS et multi-appareils | NON VALIDÉ | Branchement reporté volontairement |
+
+## Mise à jour V13 — thèmes et notifications commerçant
+
+- Les rubriques principales de Réglages sont converties en panneaux repliables, sans recréer les champs ni modifier leurs identifiants.
+- Les six présentations du tableau de bord sont présentées dans un carrousel horizontal ; le choix est appliqué immédiatement via `data-dashboard-layout` et relu à l'ouverture de Gestion.
+- Les palettes de la boutique sont présentées dans un second carrousel horizontal ; le thème est appliqué immédiatement et relu depuis le stockage local.
+- Le commerçant peut enregistrer un `telegram_chat_id` privé ou de groupe dans `reglages.notif`. Le lien public Telegram reste un lien vitrine et ne sert pas de destination d'envoi.
+- L'Edge Function lit le chat ID depuis Supabase avec la clé `service_role` côté serveur. Le token Telegram reste un secret Edge Function ; `TELEGRAM_CHAT` devient une destination de secours facultative.
+- Le bouton « Trouver mon identifiant » utilise `telegramIdHelpUrl` dans `docs/config.js`, modifiable par l'administrateur.
+- Le bouton WhatsApp après confirmation prépare toujours le récapitulatif (articles, mode de réception, frais, total et paiement). Le client doit confirmer l'envoi dans WhatsApp.
+
+### Vérifications effectuées pour cette mise à jour
+
+- `node --check` sur les scripts JavaScript modifiés.
+- `tsc --noEmit` sur l'Edge Function avec une déclaration locale du runtime Deno : aucune erreur TypeScript.
+- `python3 tests-local.py` : tous les contrôles statiques passent.
+- Chemins des scripts HTML et équilibre des blocs CSS vérifiés.
+- Une navigation Playwright locale a été tentée mais Chromium renvoie `ERR_BLOCKED_BY_ADMINISTRATOR` dans l'environnement de contrôle ; le rendu visuel réel sur iPhone et l'envoi Telegram réel restent donc à valider après déploiement.
+- La modification du schéma SQL doit être appliquée dans Supabase avant d'utiliser le nouveau champ `notif.telegram_chat_id`.
+
+
+## V13 — huit styles de catalogue
+
+- Ajout de huit modèles de présentation sélectionnables dans Réglages, avec mini-aperçus horizontaux adaptés au tactile.
+- Application immédiate via `data-catalog-layout`, sans toucher aux données métier.
+- En mode démo, préférence stockée dans `localStorage` (`corner69.catalogue.layout`).
+- En mode Supabase, préférence persistée dans `reglages.infos.catalogue_layout` grâce à la fusion JSONB déjà prévue sur `infos`.
+- Le chargement de la boutique relit la préférence distante et synchronise la préférence locale.
+
+### Contrôles de cette évolution
+
+- `node --check` sur les scripts JavaScript concernés.
+- `tests-local.py` : contrôles existants et tests statiques des huit choix, de leurs sélecteurs CSS, de l'application immédiate et de la persistance.
+- Vérification des références HTML locales et de l'équilibre des accolades CSS.
+- Le rendu interactif réel dans Safari iPhone et la réception des notifications réelles nécessitent encore un essai sur l'appareil et le projet Supabase du commerçant.

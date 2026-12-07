@@ -1673,7 +1673,9 @@
      DÉMARRAGE
      ======================================================= */
   function demarrer() {
-    var theme = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.theme) || "nuit-cafe";
+    var theme = (function () { try { return JSON.parse(localStorage.getItem("corner69.theme")) || null; } catch (e) { return null; } })() || (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.theme) || "nuit-cafe";
+    var disposition = (function () { try { return JSON.parse(localStorage.getItem("corner69.dashboard.layout")) || "classic"; } catch (e) { return "classic"; } })();
+    document.documentElement.setAttribute("data-dashboard-layout", disposition);
     if (window.Corner69Theme) window.Corner69Theme.appliquer(theme);
     var maj = $("#gTheme");
     if (maj) maj.hidden = true;

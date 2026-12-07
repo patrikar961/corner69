@@ -43,3 +43,14 @@ Ces codes sont uniquement des codes de démonstration publics. Ils ne constituen
 - Aucune opération de paiement réel n'est effectuée.
 - La rubrique Envois pilote les étapes existantes de la commande. Le schéma actuel ne contient pas de champs transporteur / numéro de suivi externe ; aucun numéro de suivi n'est donc inventé ou affiché.
 - L'authentification, les politiques RLS, les RPC et la synchronisation multi-appareils ne peuvent être validées qu'après branchement Supabase.
+
+
+## Vérification de l’éditeur d’installation (V13)
+
+1. Ouvrir Réglages avec le mot de passe de démonstration `corner69`.
+2. Ouvrir les volets « Contenu du message », « Design et dimensions » et « Affichage et fréquence ».
+3. Changer le titre/commentaire et vérifier l’aperçu en direct.
+4. Tester chaque variante graphique, taille et forme du cadre.
+5. Modifier le délai, la durée et la fréquence, puis enregistrer.
+6. Recharger Réglages et vérifier que les choix sont conservés.
+7. Ouvrir la boutique sur un téléphone non installé pour vérifier le panneau côté client. Le panneau ne s’affiche pas dans Telegram ni lorsque la boutique est déjà installée.

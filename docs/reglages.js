@@ -115,7 +115,7 @@
       contact: [], parrainage: { actif: true, type: "pct", parrain: 10, filleul: 10, minimum: 20, max_remise: 30 }
     };
     ETAT.contact = contactsVersObjet(ETAT.r.contact);
-    ETAT.notif = ETAT.r.notif || {};
+    ETAT.notif = (ETAT.r.notif && !Array.isArray(ETAT.r.notif)) ? ETAT.r.notif : {};
     coque();
     rendre();
   }
@@ -150,7 +150,7 @@
       return { cle: cle, nom: nom, famille: famille, valeur: v, actif: v.length > 0, type: type || cle };
     }
     return [
-      canal("telegram", "Telegram", "notif", pseudoTelegram(val("#rTelegram")), "telegram"),
+      canal("telegram", "Telegram", "vitrine", pseudoTelegram(val("#rTelegram")), "telegram"),
       canal("whatsapp", "WhatsApp", "notif", tel(val("#rWhatsApp")), "whatsapp"),
       canal("mail", "E-mail", "notif", val("#rEmail"), "mail"),
       canal("sms", "SMS", "notif", tel(val("#rSms")), "sms"),
@@ -185,7 +185,11 @@
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Accès refusé.");
       ETAT.r = r.reglages || {};
       ETAT.contact = contactsVersObjet(ETAT.r.contact);
-      ETAT.notif = ETAT.r.notif || {};
+      ETAT.notif = (ETAT.r.notif && !Array.isArray(ETAT.r.notif)) ? ETAT.r.notif : {};
+      if (ETAT.r.infos && ETAT.r.infos.catalogue_layout) {
+        ecrire("corner69.catalogue.layout", ETAT.r.infos.catalogue_layout);
+        document.documentElement.setAttribute("data-catalog-layout", ETAT.r.infos.catalogue_layout);
+      }
       rendre();
     }).catch(function (e) {
       if (/mot de passe/i.test(e.message)) { garderMdp(""); rendreConnexion(); }
@@ -214,6 +218,15 @@
       '</section>' +
 
       /* --- Notifications --------------------------------------- */
+      '<section class="r-bloc r-bloc--accent r-telegram-config">' +
+        '<h2 class="r-titre">Telegram — notifications instantanées</h2>' +
+        '<p class="r-aide">Le commerçant renseigne ici la destination. Le token du bot reste exclusivement dans les secrets Supabase.</p>' +
+        champ("rTelegramChatId", "Identifiant de conversation Telegram (chat ID)", n.telegram_chat_id || "", "Ex. 123456789 ou -1001234567890", "text") +
+        '<p class="r-aide">Pour une conversation privée, le commerçant doit d’abord ouvrir le bot et appuyer sur Démarrer. Pour un groupe, ajoute le bot au groupe puis utilise le chat ID du groupe.</p>' +
+        '<div class="r-telegram-actions"><a class="btn btn--fantome" id="rTrouverTelegram" href="' + esc((window.CORNER69 && window.CORNER69.telegramIdHelpUrl) || "https://t.me/userinfobot") + '" target="_blank" rel="noopener">Trouver mon identifiant</a>' +
+        '<span class="r-telegram-note">Le pseudo ou le lien public ne remplace pas le chat ID.</span></div>' +
+      '</section>' +
+
       '<section class="r-bloc r-bloc--accent">' +
         '<h2 class="r-titre">Recevoir les commandes</h2>' +
         '<p class="r-aide">Où la boutique est prévenue à chaque nouvelle commande. ' +
@@ -223,7 +236,7 @@
           '<div class="r-contacts-details__contenu">' +
             '<p class="r-aide">Les coordonnées de notification servent à prévenir la boutique. Les coordonnées publiques s\'affichent dans la page Infos. Un champ vide ne sera pas affiché.</p>' +
             champ("rWhatsApp", "Numéro WhatsApp (notifications)", c.whatsapp, "+33 6 12 34 56 78", "tel", "whatsapp") +
-            champ("rTelegram", "Telegram (pseudo ou lien)", c.telegram, "@maboutique ou https://t.me/maboutique", "text", "telegram") +
+            champ("rTelegram", "Lien public Telegram (facultatif)", c.telegram, "https://t.me/maboutique", "text", "telegram") +
             champ("rEmail", "E-mail de secours (optionnel)", c.email, "boutique@exemple.fr", "email") +
             champ("rSms", "SMS (compte opérateur requis)", c.sms, "+33 6 12 34 56 78", "tel") +
             champ("rTelephone", "Téléphone public", c.phone, "+33 6 12 34 56 78", "tel") +
@@ -273,33 +286,50 @@
         champ("rRetrait", "Adresse de retrait", i.retrait, "12 rue du Port, Lorient") +
       '</section>' +
 
-      /* --- Message d'accueil ----------------------------------- */
-      '<section class="r-bloc">' +
-        '<h2 class="r-titre">Message d\'accueil</h2>' +
-        '<p class="r-aide">À l\'ouverture de la boutique, un panneau propose au visiteur ' +
-          'd\'installer la boutique sur son écran d\'accueil : plus besoin de repasser par ' +
-          'une application à la prochaine commande. Il ne revient plus une fois fermé.</p>' +
-        '<label class="pr-inter"><span>Activer le message</span>' +
-          '<input type="checkbox" id="aActif" ' + (ac.actif ? 'checked' : '') + '></label>' +
-        '<span class="etiquette" style="margin-top:12px">Canaux cités dans le message</span>' +
-        '<label class="pr-inter"><span>Telegram</span>' +
-          '<input type="checkbox" id="aTelegram" ' + (ac.telegram ? 'checked' : '') + '></label>' +
-        '<label class="pr-inter"><span>Potato</span>' +
-          '<input type="checkbox" id="aPotato" ' + ((ac.potato !== undefined ? ac.potato : ac.pota) ? 'checked' : '') + '></label>' +
-        '<div class="bloc-champ" style="margin-top:12px">' +
-          '<label class="etiquette" for="aDelai">Délai avant affichage (secondes)</label>' +
-          '<input class="champ" id="aDelai" type="number" min="0" max="30" value="' +
-            (ac.delai === undefined ? 3 : ac.delai) + '">' +
-          '<p class="r-aide">0 = tout de suite. Un petit délai laisse le visiteur voir ' +
-            'la boutique d\'abord.</p></div>' +
-        '<button class="btn btn--accent" type="button" id="aEnregistrer">' +
-          'Enregistrer le message</button>' +
+      /* --- Éditeur du message d'installation ------------------- */
+      '<section class="r-bloc r-bloc--accent r-install-editor">' +
+        '<h2 class="r-titre">Fenêtre « Ajouter à l’écran d’accueil »</h2>' +
+        '<p class="r-aide">Le vendeur personnalise ici le contenu, le style, les dimensions et le comportement de la fenêtre. Les réglages sont conservés sur cet appareil en mode local.</p>' +
+        '<label class="pr-inter"><span>Activer la fenêtre</span><input type="checkbox" id="aActif" ' + (ac.actif !== false ? 'checked' : '') + '></label>' +
+        '<details class="r-accord" open><summary>Contenu du message</summary><div class="r-accord__corps">' +
+          champ("aTitre", "Titre", ac.titre || "Ajouter à l’écran d’accueil", "Ajouter à l’écran d’accueil") +
+          '<div class="bloc-champ"><label class="etiquette" for="aCommentaire">Commentaire explicatif modifiable</label><textarea class="champ" id="aCommentaire" rows="3" placeholder="Installez la boutique sur votre écran d’accueil pour y accéder en un clic.">' + esc(ac.commentaire || "Installez la boutique sur votre écran d’accueil pour y accéder en un clic, afin d’y accéder rapidement et de l’ouvrir directement depuis votre écran d’accueil.") + '</textarea></div>' +
+          '<span class="etiquette">Canaux cités</span>' +
+          '<label class="pr-inter"><span>Telegram</span><input type="checkbox" id="aTelegram" ' + (ac.telegram !== false ? 'checked' : '') + '></label>' +
+          '<label class="pr-inter"><span>Potato</span><input type="checkbox" id="aPotato" ' + ((ac.potato !== undefined ? ac.potato : ac.pota) ? 'checked' : '') + '></label>' +
+        '</div></details>' +
+        '<details class="r-accord" open><summary>Design et dimensions</summary><div class="r-accord__corps">' +
+          '<label class="etiquette" for="aStyle">Variante graphique</label><select class="champ" id="aStyle">' +
+            [["gold","Classique premium — bleu nuit et or"],["neon","Néon premium"],["minimal","Minimaliste"],["glass","Verre dépoli"],["midnight","Midnight élégant"],["compact","Compact"],["editorial","Éditorial"],["contrast","Contraste renforcé"]].map(function(v){return '<option value="'+v[0]+'" '+((ac.style||"gold")===v[0]?'selected':'')+'>'+v[1]+'</option>';}).join("") +
+          '</select>' +
+          '<label class="etiquette" for="aTaille">Taille de la fenêtre</label><select class="champ" id="aTaille">' +
+            [["compact","Compacte"],["standard","Standard"],["large","Grande"],["fullscreen","Plein écran"]].map(function(v){return '<option value="'+v[0]+'" '+((ac.taille||"standard")===v[0]?'selected':'')+'>'+v[1]+'</option>';}).join("") +
+          '</select>' +
+          '<label class="etiquette" for="aCadre">Forme du cadre</label><select class="champ" id="aCadre">' +
+            [["round","Très arrondi"],["soft","Arrondi modéré"],["square","Carré"]].map(function(v){return '<option value="'+v[0]+'" '+((ac.cadre||"round")===v[0]?'selected':'')+'>'+v[1]+'</option>';}).join("") +
+          '</select>' +
+          '<label class="etiquette" for="aIcone">Icône du message</label><select class="champ" id="aIcone">' +
+            [["＋","Installation +"],["▣","Téléphone"],["🏠","Accueil"],["🛍️","Boutique"],["✦","Étoile"],["↗","Partager"]].map(function(v){return '<option value="'+esc(v[0])+'" '+((ac.icone||"＋")===v[0]?'selected':'')+'>'+v[1]+'</option>';}).join("") +
+          '</select>' +
+          '<div class="r-install-colors"><label>Fond <input type="color" id="aFond" value="'+esc(ac.fond||"#15141b")+'"></label><label>Bordure <input type="color" id="aBordure" value="'+esc(ac.bordure||"#c69a50")+'"></label><label>Accent <input type="color" id="aAccent" value="'+esc(ac.accent||"#e9a83b")+'"></label></div>' +
+        '</div></details>' +
+        '<details class="r-accord" open><summary>Affichage et fréquence</summary><div class="r-accord__corps">' +
+          '<label class="etiquette" for="aDelai">Délai avant apparition</label><select class="champ" id="aDelai">' + [0,3,5,10,15,30].map(function(v){return '<option value="'+v+'" '+(Number(ac.delai===undefined?3:ac.delai)===v?'selected':'')+'>'+v+' seconde'+(v>1?'s':'')+'</option>';}).join("") + '</select>' +
+          '<label class="etiquette" for="aDuree">Durée d’affichage</label><select class="champ" id="aDuree">' +
+            [["0","Jusqu’à fermeture manuelle"],["3","3 secondes"],["5","5 secondes"],["8","8 secondes"],["15","15 secondes"],["30","30 secondes"]].map(function(v){return '<option value="'+v[0]+'" '+(String(ac.duree||"0")===v[0]?'selected':'')+'>'+v[1]+'</option>';}).join("") + '</select>' +
+          '<label class="etiquette" for="aFrequence">Fréquence d’apparition</label><select class="champ" id="aFrequence">' +
+            [["always","À chaque visite"],["session","Une fois par session navigateur"],["day","Une fois par jour"],["once","Une seule fois sur ce navigateur"]].map(function(v){return '<option value="'+v[0]+'" '+((ac.frequence||"once")===v[0]?'selected':'')+'>'+v[1]+'</option>';}).join("") + '</select>' +
+        '</div></details>' +
+        '<details class="r-accord"><summary>Libellé du bouton</summary><div class="r-accord__corps">' + champ("aBouton", "Texte du bouton", ac.bouton || "J’ai compris", "J’ai compris") + '</div></details>' +
+        '<div class="r-install-preview"><div class="r-install-preview__head"><b>Aperçu en direct</b><span>Simulation</span></div><div id="aApercu" class="a-apercu"><div class="a-apercu__icone">' + esc(ac.icone || "＋") + '</div><h3 id="aApercuTitre">'+esc(ac.titre||"Ajouter à l’écran d’accueil")+'</h3><p id="aApercuTexte">'+esc(ac.commentaire||"Installez la boutique sur votre écran d’accueil pour y accéder en un clic.")+'</p><button type="button" id="aApercuBouton">'+esc(ac.bouton||"J’ai compris")+'</button></div></div>' +
+        '<div class="r-install-actions"><button class="btn btn--fantome" type="button" id="aDefaut">Restaurer le modèle d’origine</button><button class="btn btn--accent" type="button" id="aEnregistrer">Enregistrer la fenêtre</button></div>' +
       '</section>' +
 
       /* --- Personnalisation de l'espace commerçant -------------- */
+      '<div class="r-theme-layouts">' +
       '<section class="r-bloc r-bloc--accent"><h2 class="r-titre">Personnalisation de l&#39;espace commerçant</h2>' +
         '<p class="r-aide">Choisissez la présentation de votre tableau de bord. Ce réglage ne modifie ni les commandes, ni les produits, ni les données. Le choix est mémorisé sur cet appareil en attendant le branchement Supabase.</p>' +
-        '<div class="r-dispositions" role="group" aria-label="Choisir la présentation du tableau de bord">' +
+        '<div class="r-dispositions r-dispositions--slider" role="group" aria-label="Choisir la présentation du tableau de bord">' +
           [
             ["neon","Néon premium","Noir profond, halos orange et violet","✦"],
             ["compact","Compact","Plus d’informations, moins de défilement","▤"],
@@ -321,20 +351,37 @@
 
       /* --- Apparence + compte ---------------------------------- */
       '<section class="r-bloc"><h2 class="r-titre">Apparence de la boutique</h2>' +
-        '<div class="bloc-champ">' +
-          '<label class="etiquette" for="rTheme">Thème — ' +
-            (window.Corner69Theme ? window.Corner69Theme.ordre.length : 0) + ' palettes</label>' +
-          '<select class="champ" id="rTheme">' +
-            (window.Corner69Theme ? window.Corner69Theme.ordre.map(function (k) {
-              var p = window.Corner69Theme.palettes[k];
-              return '<option value="' + esc(k) + '"' +
-                (k === (r.theme || "nuit-cafe") ? ' selected' : '') + '>' +
-                esc(p.nom) + '</option>';
-            }).join("") : "") +
-          '</select>' +
-          '<p class="r-aide">Le thème s\'applique à toute la boutique : ' +
-            'les 27 palettes changent le fond, l\'accent et les halos.</p>' +
-        '</div></section>' +
+        '<p class="r-aide">Choisissez les couleurs de la boutique. Faites défiler les palettes horizontalement.</p>' +
+        '<div class="r-theme-strip" id="rThemeStrip" role="group" aria-label="Palettes de la boutique">' +
+          (window.Corner69Theme ? window.Corner69Theme.ordre.map(function (k) {
+            return window.Corner69Theme.vignette(k, k === (r.theme || "nuit-cafe"));
+          }).join("") : "") +
+        '</div>' +
+        '<p class="r-aide" id="rThemeEtat" aria-live="polite">Le thème choisi s’applique à la boutique et sera conservé après enregistrement.</p>' +
+      '</section>' +
+      '<section class="r-bloc r-bloc--accent r-catalog-layout"><h2 class="r-titre">Style du catalogue</h2>' +
+        '<p class="r-aide">Chaque boutique peut choisir sa propre présentation. Faites défiler les modèles et touchez un aperçu pour l’essayer. Enregistrez ensuite pour synchroniser ce choix ; produits, photos, prix et variantes restent inchangés.</p>' +
+        '<div class="r-catalog-layouts" id="rCatalogLayouts" role="group" aria-label="Présentations du catalogue">' +
+          [
+            ["grid","Grille moderne","Deux colonnes, compacte et claire"],
+            ["editorial","Cartes éditoriales","Mise en page asymétrique"],
+            ["elegant","Cartes élégantes","Grandes cartes aérées"],
+            ["visual","Grandes fiches visuelles","Photos mises en avant"],
+            ["framed","Cartes encadrées","Contours et détails raffinés"],
+            ["premium","Catalogue premium","Photo et texte côte à côte"],
+            ["dynamic","Style dynamique","Alternance décalée"],
+            ["signature","Boutique signature","Cartes centrées et arrondies"]
+          ].map(function (v) {
+            var active = lire("corner69.catalogue.layout", (r.infos && r.infos.catalogue_layout) || "grid") === v[0];
+            return '<button class="r-catalog-choice" type="button" data-catalog-layout="' + v[0] + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+              '<span class="r-catalog-preview r-catalog-preview--' + v[0] + '"><i></i><i></i><i></i><i></i></span>' +
+              '<b>' + v[1] + '</b><small>' + v[2] + '</small><span class="r-catalog-selected">' + (active ? '✓ Sélectionné' : 'Choisir ce style') + '</span>' +
+            '</button>';
+          }).join("") +
+        '</div>' +
+        '<p class="r-aide" id="rCatalogEtat" aria-live="polite">Le modèle choisi s’applique immédiatement. Enregistrez les réglages pour le synchroniser avec la boutique.</p>' +
+      '</section>' +
+      '</div>' +
 
       /* --- Mot de passe + livreurs ----------------------------- */
       '<section class="r-bloc"><h2 class="r-titre">Accès</h2>' +
@@ -351,6 +398,24 @@
       '<p class="plomb" style="margin-top:12px;text-align:center;font-size:12px">' +
         'Les changements sont visibles immédiatement sur la boutique.</p>';
 
+    $$("#gCorpsReglages .r-bloc").forEach(function (section, index) {
+      var titre = section.querySelector(":scope > .r-titre");
+      if (!titre) return;
+      var details = document.createElement("details");
+      details.className = section.className + " r-accordion";
+      if (index === 0) details.open = true;
+      var summary = document.createElement("summary");
+      summary.innerHTML = '<span class="r-titre">' + esc(titre.textContent) + '</span><span class="r-accordion__chevron" aria-hidden="true">⌄</span>';
+      var body = document.createElement("div");
+      body.className = "r-accordion__body";
+      Array.prototype.slice.call(section.childNodes).forEach(function (node) {
+        if (node !== titre) body.appendChild(node);
+      });
+      details.appendChild(summary);
+      details.appendChild(body);
+      section.replaceWith(details);
+    });
+    apercuAccueil();
   }
 
   function champ(id, label, valeur, placeholder, type, aide) {
@@ -375,7 +440,11 @@
       actif: !!(document.getElementById("aActif") || {}).checked,
       telegram: !!(document.getElementById("aTelegram") || {}).checked,
       potato: !!(document.getElementById("aPotato") || {}).checked,
-      delai: Math.max(0, Math.min(30, parseFloat((document.getElementById("aDelai") || {}).value || 3)))
+      delai: Math.max(0, Math.min(30, parseFloat((document.getElementById("aDelai") || {}).value || 3))),
+      titre: val("#aTitre"), commentaire: val("#aCommentaire"), bouton: val("#aBouton"),
+      style: val("#aStyle") || "gold", taille: val("#aTaille") || "standard", cadre: val("#aCadre") || "round",
+      fond: val("#aFond") || "#15141b", bordure: val("#aBordure") || "#c69a50", accent: val("#aAccent") || "#e9a83b",
+      duree: val("#aDuree") || "0", frequence: val("#aFrequence") || "once", icone: val("#aIcone") || "＋"
     };
 
     var charge = {
@@ -390,9 +459,10 @@
       },
       p_contact: construireCanaux(),
       p_notif: {
-        whatsapp: !!tel(val("#rWhatsApp")),
-        telegram: !!pseudoTelegram(val("#rTelegram")),
-        email: !!val("#rEmail")
+        telegram_chat_id: val("#rTelegramChatId").replace(/[^0-9-]/g, ""),
+        telegram_link: val("#rTelegram"),
+        whatsapp: tel(val("#rWhatsApp")),
+        email: val("#rEmail")
       },
       p_livraison: {
         zone: val("#rZone"),
@@ -401,7 +471,7 @@
         minimum: nombre("#rMinimum"),
         creneaux: val("#rCreneaux").split(",").map(function (x) { return x.trim(); }).filter(Boolean)
       },
-      p_infos: { retrait: val("#rRetrait") },
+      p_infos: { retrait: val("#rRetrait"), catalogue_layout: lire("corner69.catalogue.layout", (ETAT.r.infos && ETAT.r.infos.catalogue_layout) || "grid") },
       p_modes: {
         meetup: $("#mMeetup") ? $("#mMeetup").checked : false,
         livraison: $("#mLivraison") ? $("#mLivraison").checked : false,
@@ -436,9 +506,12 @@
       r0.livraison.creneaux = val("#rCreneaux").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
       r0.infos = r0.infos || {};
       r0.infos.retrait = val("#rRetrait");
+      r0.infos.catalogue_layout = lire("corner69.catalogue.layout", (r0.infos && r0.infos.catalogue_layout) || "grid");
       /* Les canaux se construisent à partir des champs remplis :
          un canal vide et éteint ne doit pas apparaître côté client. */
       r0.contact = construireCanaux();
+      r0.notif = charge.p_notif;
+      ETAT.notif = r0.notif;
       ETAT.contact = contactsVersObjet(r0.contact);
       r0.modes = modes;
       r0.accueil = accueil;
@@ -457,7 +530,7 @@
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
       dire("Réglages enregistrés", "ok");
       return API.reglagesGestion(mdp()).then(function (x) {
-        if (x && x.ok) { ETAT.r = x.reglages || ETAT.r; ETAT.contact = contactsVersObjet(ETAT.r.contact); ETAT.notif = ETAT.r.notif || {}; }
+        if (x && x.ok) { ETAT.r = x.reglages || ETAT.r; ETAT.contact = contactsVersObjet(ETAT.r.contact); ETAT.notif = (ETAT.r.notif && !Array.isArray(ETAT.r.notif)) ? ETAT.r.notif : {}; }
       });
     }).catch(function (e) { dire(e.message, "ko"); })
       .then(function () { if (b) { b.disabled = false; b.textContent = "Enregistrer les réglages"; } });
@@ -480,8 +553,12 @@
   function tester() {
     var zone = $("#rTestRes");
     var b = $("#rTest");
+    if (!API.enLigne) {
+      if (zone) zone.textContent = "Mode démonstration : les coordonnées sont enregistrées sur cet appareil, mais aucun message Telegram réel ne peut être envoyé avant le branchement Supabase.";
+      return;
+    }
     if (b) { b.disabled = true; b.textContent = "Envoi du test…"; }
-    API.notifierTest(mdp(), "", "", "")
+    API.notifierTest(mdp(), tel(val("#rWhatsApp")), val("#rTelegramChatId").replace(/[^0-9-]/g, ""), val("#rEmail"))
       .then(function (r) {
         if (!r || !r.ok) throw new Error((r && r.erreur) || "Test refusé.");
         var verdicts = r.verdicts || [];
@@ -501,6 +578,15 @@
       .then(function () { if (b) { b.disabled = false; b.textContent = "Tester mes notifications"; } });
   }
 
+  function apercuAccueil() {
+    var box=$("#aApercu"); if(!box)return;
+    var titre=val("#aTitre")||"Ajouter à l’écran d’accueil", commentaire=val("#aCommentaire"), bouton=val("#aBouton")||"J’ai compris";
+    var style=val("#aStyle")||"gold", taille=val("#aTaille")||"standard", cadre=val("#aCadre")||"round";
+    box.className="a-apercu a-apercu--"+style+" a-apercu--"+taille+" a-apercu--"+cadre;
+    box.style.setProperty("--a-fond",val("#aFond")||"#15141b");box.style.setProperty("--a-bordure",val("#aBordure")||"#c69a50");box.style.setProperty("--a-accent",val("#aAccent")||"#e9a83b");
+    var t=$("#aApercuTitre"),c=$("#aApercuTexte"),b=$("#aApercuBouton"),ic=box.querySelector(".a-apercu__icone");if(t)t.textContent=titre;if(c)c.textContent=commentaire;if(b)b.textContent=bouton;if(ic)ic.textContent=val("#aIcone")||"＋";
+  }
+
   /* =======================================================
      ÉVÉNEMENTS
      ======================================================= */
@@ -508,10 +594,46 @@
     if (e.target.closest("#rEnregistrer") || e.target.closest("#aEnregistrer")) { enregistrer(); return; }
     if (e.target.closest("#rChangeMdp")) { changerMdp(); return; }
     if (e.target.closest("#rTest")) { tester(); return; }
+    if (e.target.closest("#aDefaut")) {
+      var defaults = {titre:"Ajouter à l’écran d’accueil",commentaire:"Installez la boutique sur votre écran d’accueil pour y accéder en un clic, afin d’y accéder rapidement et de l’ouvrir directement depuis votre écran d’accueil.",bouton:"J’ai compris",style:"gold",taille:"standard",cadre:"round",fond:"#15141b",bordure:"#c69a50",accent:"#e9a83b",duree:"0",frequence:"once",icone:"＋"};
+      Object.keys(defaults).forEach(function(k){var el=$("#a"+k.charAt(0).toUpperCase()+k.slice(1));if(el)el.value=defaults[k];});
+      apercuAccueil(); dire("Modèle d’origine restauré dans l’aperçu", "ok"); return;
+    }
+    var palette = e.target.closest("#rThemeStrip [data-theme]");
+    if (palette) {
+      var nomPalette = palette.getAttribute("data-theme");
+      ETAT.r.theme = nomPalette;
+      if (window.Corner69Theme) window.Corner69Theme.appliquer(nomPalette);
+      $$("#rThemeStrip [data-theme]").forEach(function (b) {
+        b.setAttribute("aria-pressed", b.getAttribute("data-theme") === nomPalette ? "true" : "false");
+      });
+      try { localStorage.setItem("corner69.theme", JSON.stringify(nomPalette)); } catch (err) {}
+      var themeEtat = $("#rThemeEtat");
+      if (themeEtat && window.Corner69Theme) themeEtat.textContent = "Palette « " + window.Corner69Theme.palettes[nomPalette].nom + " » appliquée. Pensez à enregistrer.";
+      return;
+    }
+    var catalogue = e.target.closest("[data-catalog-layout]");
+    if (catalogue) {
+      var choixCatalogue = catalogue.getAttribute("data-catalog-layout");
+      try { localStorage.setItem("corner69.catalogue.layout", JSON.stringify(choixCatalogue)); } catch (err) {}
+      document.documentElement.setAttribute("data-catalog-layout", choixCatalogue);
+      $$("[data-catalog-layout]").forEach(function (b) {
+        var actif = b.getAttribute("data-catalog-layout") === choixCatalogue;
+        b.setAttribute("aria-pressed", actif ? "true" : "false");
+        var etiquette = b.querySelector(".r-catalog-selected");
+        if (etiquette) etiquette.textContent = actif ? "✓ Sélectionné" : "Choisir ce style";
+      });
+      var etatCatalogue = $("#rCatalogEtat");
+      if (etatCatalogue) etatCatalogue.textContent = "Aperçu appliqué immédiatement. Enregistrez les réglages pour synchroniser ce choix. Les données du catalogue n’ont pas été modifiées.";
+      dire("Style du catalogue appliqué", "ok");
+      return;
+    }
+
     var disposition = e.target.closest("[data-dashboard-layout]");
     if (disposition) {
       var choix = disposition.getAttribute("data-dashboard-layout");
       try { localStorage.setItem("corner69.dashboard.layout", JSON.stringify(choix)); } catch (err) {}
+      document.documentElement.setAttribute("data-dashboard-layout", choix);
       $$("[data-dashboard-layout]").forEach(function (b) {
         var actif = b.getAttribute("data-dashboard-layout") === choix;
         b.setAttribute("aria-pressed", actif ? "true" : "false");
@@ -519,7 +641,7 @@
         if (etiquette) etiquette.textContent = actif ? "✓ Sélectionné" : "Choisir ce style";
       });
       var etat = $("#rDispositionEtat");
-      if (etat) etat.textContent = "Style enregistré sur cet appareil. Ouvrez Gestion pour voir le résultat.";
+      if (etat) etat.textContent = "Style appliqué immédiatement et mémorisé sur cet appareil.";
       dire("Présentation du tableau de bord mise à jour", "ok");
       return;
     }
@@ -528,18 +650,18 @@
 
   /* Le thème se choisit dans une liste déroulante : un clic, un
      aperçu immédiat, et on enregistre pour appliquer à tous. */
+  document.addEventListener("input", function(e){if(e.target && /^a(Titre|Commentaire|Bouton|Style|Taille|Cadre|Fond|Bordure|Accent|Icone)$/.test(e.target.id))apercuAccueil();});
   document.addEventListener("change", function (e) {
-    if (e.target && e.target.id === "rTheme") {
-      var nom = e.target.value;
-      ETAT.r.theme = nom;
-      if (window.Corner69Theme) window.Corner69Theme.appliquer(nom);
-      dire("Thème « " + window.Corner69Theme.palettes[nom].nom + " » — pensez à enregistrer", "");
-    }
+    if (e.target && /^a(Style|Taille|Cadre|Fond|Bordure|Accent|Icone)$/.test(e.target.id)) apercuAccueil();
   });
 
   function demarrer() {
     var theme = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.theme) || "nuit-cafe";
     if (window.Corner69Theme) window.Corner69Theme.appliquer(theme);
+    var disposition = lire("corner69.dashboard.layout", "classic");
+    document.documentElement.setAttribute("data-dashboard-layout", disposition);
+    var catalogue = lire("corner69.catalogue.layout", (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.infos && window.CORNER69.identite.infos.catalogue_layout) || "grid");
+    document.documentElement.setAttribute("data-catalog-layout", catalogue);
     if (mdp()) charger(); else rendreConnexion();
   }
 

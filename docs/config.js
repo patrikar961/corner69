@@ -32,6 +32,10 @@ var CORNER69 = {
      lancement : ensuite elles viennent de la table reglages. */
   identite: CORNER69_REGLAGES,
 
+  /* Lien d’aide ouvert par « Trouver mon identifiant » dans les réglages.
+     Remplaçable par ton propre bot d’aide si tu en crées un. */
+  telegramIdHelpUrl: "https://t.me/userinfobot",
+
   /* Tables et fonctions attendues dans Supabase.
      Les noms des colonnes sont figés par supabase/schema.sql. */
   db: {
