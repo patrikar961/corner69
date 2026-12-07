@@ -212,13 +212,16 @@ img{max-width:100%;display:block}
 
 /* ---------------- Fiche produit ---------------- */
 .fiche__visuel{
-  border-radius:20px;aspect-ratio:4/3;display:grid;place-items:center;font-size:84px;
+  border-radius:20px;aspect-ratio:1/1;display:grid;place-items:center;font-size:84px;
   background:
     radial-gradient(80% 80% at 30% 20%,color-mix(in srgb,var(--c-accent) 24%,transparent),transparent 70%),
     var(--c-carte);
   border:1px solid var(--c-bordure);margin:0 0 8px;overflow:hidden;
 }
-.fiche__visuel img{width:100%;height:100%;object-fit:cover}
+/* Photo de produit : on veut la voir ENTIÈRE, pas rognée.
+   « cover » remplissait le cadre en coupant les bords —
+   « contain » garde toute l'image, centrée sur le fond de carte. */
+.fiche__visuel img{width:100%;height:100%;object-fit:contain;background:var(--c-carte2)}
 .vignettes{display:flex;gap:7px;overflow-x:auto;padding:0 0 12px}
 .vignette{
   width:52px;height:52px;border-radius:12px;flex:0 0 auto;

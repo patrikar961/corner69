@@ -554,6 +554,45 @@
   }
 
   /* =======================================================
+     COPIER
+     Sur iPhone, navigator.clipboard refuse hors d'un geste
+     direct, et la promesse échoue en silence : le bouton
+     semblait mort. On essaie, puis on se rabat sur une
+     sélection du texte, qui marche partout.
+     ======================================================= */
+  function copierTexte(texte) {
+    var t = String(texte || "");
+    if (!t) return;
+
+    function repli() {
+      /* On sélectionne le texte : l'utilisateur n'a plus qu'à
+         appuyer longuement pour copier. C'est le seul moyen
+         fiable dans un WebView. */
+      try {
+        var el = document.querySelector('[data-copie="' + t + '"]');
+        if (el && window.getSelection) {
+          var plage = document.createRange();
+          plage.selectNodeContents(el);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(plage);
+        }
+      } catch (e) {}
+      dire("Texte sélectionné : appuyez longuement pour copier.", "");
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () {
+        dire("Code copié", "ok");
+      }).catch(function () {
+        repli();
+      });
+      return;
+    }
+    repli();
+  }
+
+  /* =======================================================
      NOTIFICATIONS
      Tout est écrit dès maintenant. En démonstration, ce qui
      peut partir sans serveur part (WhatsApp s'ouvre, Telegram
@@ -1718,8 +1757,7 @@
       var cp = t.closest("[data-copie]");
       if (cp) {
         var texte = cp.getAttribute("data-copie");
-        if (navigator.clipboard) navigator.clipboard.writeText(texte);
-        /* Le bouton se suffit à lui-même. */
+        copierTexte(texte);
         return;
       }
 
