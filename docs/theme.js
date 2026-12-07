@@ -1,6 +1,6 @@
 /* =========================================================
    CORNER69 — THÈMES
-   27 palettes, pensées pour un écran de téléphone : fond très
+   24 palettes, pensées pour un écran de téléphone : fond très
    sombre, accent saturé, contraste texte/fond élevé.
 
    Une palette = des variables CSS. En changer une ligne dans
@@ -31,8 +31,8 @@
     },
     "brume-claire": {
       nom: "Brume claire", fond: "#f7f3ee", carte: "#ffffff", carte2: "#efe7dd",
-      texte: "#241a10", doux: "#7d6c58", accent: "#a34f20", aTexte: "#ffffff",
-      degrade: "#e0894a", lueur: "rgba(163,79,32,.16)"
+      texte: "#241a10", doux: "#7d6c58", accent: "#b4622a", aTexte: "#ffffff",
+      degrade: "#e0894a", lueur: "rgba(180,98,42,.16)"
     },
     "vert-torrefie": {
       nom: "Vert torréfié", fond: "#08120d", carte: "#0f1d16", carte2: "#152a20",
@@ -118,13 +118,13 @@
     },
     "neon-indigo": {
       nom: "Néon indigo", fond: "#070718", carte: "#101026", carte2: "#181835",
-      texte: "#f4f4ff", doux: "#9d9dc9", accent: "#6666ff", aTexte: "#05051a",
-      degrade: "#8f8fff", lueur: "rgba(102,102,255,.24)"
+      texte: "#f4f4ff", doux: "#9d9dc9", accent: "#5a5aff", aTexte: "#05051a",
+      degrade: "#8f8fff", lueur: "rgba(90,90,255,.24)"
     },
     "neon-bleu": {
       nom: "Néon bleu électrique", fond: "#050a1a", carte: "#0d1529", carte2: "#142039",
-      texte: "#f0f5ff", doux: "#9aa9c9", accent: "#3b78ff", aTexte: "#030818",
-      degrade: "#6b9bff", lueur: "rgba(59,120,255,.24)"
+      texte: "#f0f5ff", doux: "#9aa9c9", accent: "#2f6dff", aTexte: "#030818",
+      degrade: "#6b9bff", lueur: "rgba(47,109,255,.24)"
     },
     "neon-azur": {
       nom: "Néon azur", fond: "#03101f", carte: "#0a1b2e", carte2: "#0f263d",
@@ -155,13 +155,13 @@
     /* ---------------- Clairs ---------------- */
     "bonbon": {
       nom: "Bonbon", fond: "#fff0f8", carte: "#ffffff", carte2: "#ffe4f2",
-      texte: "#3a0a2e", doux: "#8a5a7e", accent: "#c21870", aTexte: "#ffffff",
-      degrade: "#ff7ac4", lueur: "rgba(194,24,112,.18)"
+      texte: "#3a0a2e", doux: "#8a5a7e", accent: "#ff3ea5", aTexte: "#ffffff",
+      degrade: "#ff7ac4", lueur: "rgba(255,62,165,.18)"
     },
     "peche": {
       nom: "Pêche", fond: "#fff6f0", carte: "#ffffff", carte2: "#ffe9dd",
-      texte: "#3d1d10", doux: "#8b5a48", accent: "#b8422a", aTexte: "#ffffff",
-      degrade: "#ffa98f", lueur: "rgba(184,66,42,.18)"
+      texte: "#3d1d10", doux: "#9a6a55", accent: "#ff7e5f", aTexte: "#ffffff",
+      degrade: "#ffa98f", lueur: "rgba(255,126,95,.18)"
     }
   };
 

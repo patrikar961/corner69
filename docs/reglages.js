@@ -114,8 +114,8 @@
       livraison: base.livraison || {}, infos: base.infos || {},
       contact: [], parrainage: { actif: true, type: "pct", parrain: 10, filleul: 10, minimum: 20, max_remise: 30 }
     };
-    ETAT.contact = contactsVersChamps(ETAT.r.contact);
-    ETAT.notif = ETAT.r.notif || {};
+    ETAT.contact = { };
+    ETAT.notif = {};
     coque();
     rendre();
   }
@@ -150,7 +150,7 @@
     API.reglagesGestion(mdp()).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Accès refusé.");
       ETAT.r = r.reglages || {};
-      ETAT.contact = contactsVersChamps(ETAT.r.contact);
+      ETAT.contact = ETAT.r.contact || {};
       ETAT.notif = ETAT.r.notif || {};
       rendre();
     }).catch(function (e) {
@@ -273,34 +273,6 @@
   function val(id) { var e = $(id); return e ? e.value.trim() : ""; }
   function nombre(id) { var v = parseFloat(val(id).replace(",", ".")); return isFinite(v) ? v : 0; }
 
-  /* En base, les canaux sont une liste typée commune à la boutique,
-     à l'espace Infos et à la fonction de notification. Le formulaire
-     garde des champs simples : on fait la conversion dans les deux sens. */
-  function contactsVersChamps(contact) {
-    if (!Array.isArray(contact)) return contact || {};
-    var r = {};
-    contact.forEach(function (c) {
-      if (!c || !c.cle) return;
-      r[c.cle === "mail" ? "email" : c.cle] = c.valeur || "";
-    });
-    return r;
-  }
-
-  function canauxDepuisChamps() {
-    var liste = [
-      { cle: "telegram", nom: "Telegram", famille: "notif", valeur: pseudoTelegram(val("#rTelegram")), type: "telegram" },
-      { cle: "whatsapp", nom: "WhatsApp", famille: "notif", valeur: tel(val("#rWhatsApp")), type: "whatsapp" },
-      { cle: "mail", nom: "E-mail", famille: "notif", valeur: val("#rEmail"), type: "mail" },
-      { cle: "phone", nom: "Téléphone", famille: "vitrine", valeur: tel(val("#rTelephone")), type: "phone" },
-      { cle: "site", nom: "Site web", famille: "vitrine", valeur: val("#rSite"), type: "site" },
-      { cle: "instagram", nom: "Instagram", famille: "vitrine", valeur: val("#rInstagram"), type: "instagram" }
-    ];
-    return liste.filter(function (c) { return !!c.valeur; }).map(function (c) {
-      c.actif = true;
-      return c;
-    });
-  }
-
   /* =======================================================
      ACTIONS
      ======================================================= */
@@ -317,8 +289,16 @@
         accroche: val("#rAccroche"),
         theme: ETAT.r.theme || "nuit-cafe"
       },
-      p_contact: canauxDepuisChamps(),
-      p_notif: canauxDepuisChamps().filter(function (c) { return c.famille === "notif"; }),
+      p_contact: {
+        whatsapp: tel(val("#rWhatsApp")),
+        telegram: pseudoTelegram(val("#rTelegram")),
+        email: val("#rEmail")
+      },
+      p_notif: {
+        whatsapp: !!tel(val("#rWhatsApp")),
+        telegram: !!pseudoTelegram(val("#rTelegram")),
+        email: !!val("#rEmail")
+      },
       p_livraison: {
         zone: val("#rZone"),
         frais: nombre("#rFrais"),
@@ -395,7 +375,7 @@
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
       dire("Réglages enregistrés", "ok");
       return API.reglagesGestion(mdp()).then(function (x) {
-        if (x && x.ok) { ETAT.r = x.reglages || ETAT.r; ETAT.contact = contactsVersChamps(ETAT.r.contact); ETAT.notif = ETAT.r.notif || {}; }
+        if (x && x.ok) { ETAT.r = x.reglages || ETAT.r; ETAT.contact = ETAT.r.contact || {}; ETAT.notif = ETAT.r.notif || {}; }
       });
     }).catch(function (e) { dire(e.message, "ko"); })
       .then(function () { if (b) { b.disabled = false; b.textContent = "Enregistrer les réglages"; } });

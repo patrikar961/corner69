@@ -259,8 +259,8 @@
       return rpc(C.db.rpc.reglagesEcrire, {
         p_mot_de_passe: c.p_mot_de_passe,
         p_reglages:  c.p_reglages  || {},
-        p_contact:   c.p_contact   || [],
-        p_notif:     c.p_notif     || [],
+        p_contact:   c.p_contact   || {},
+        p_notif:     c.p_notif     || {},
         p_livraison: c.p_livraison || {},
         p_infos:     c.p_infos     || {}
       }).then(objet);
