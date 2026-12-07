@@ -69,7 +69,7 @@ create table if not exists public.commandes (
   adresse         text not null default '',
   code_postal     text not null default '',
   ville           text not null default '',
-  mode            text not null default 'livraison', -- livraison | meetup | envoi
+  mode            text not null default 'livraison', -- livraison | retrait
   creneau         text not null default '',
   articles        jsonb not null default '[]'::jsonb,
   sous_total      numeric not null default 0,
@@ -115,6 +115,7 @@ create table if not exists public.reglages (
   accroche  text not null default '',
   theme     text not null default 'nuit-cafe',
   mini_app  text not null default '',
+  contact   text not null default '',
   zone      text not null default '',
   livraison jsonb not null default '{}'::jsonb,
   etapes    jsonb not null default '[]'::jsonb,
@@ -151,37 +152,9 @@ create table if not exists public.reglages (
   maj_le    timestamptz not null default now()
 );
 
--- Sur une base déjà installée, on convertit d'abord les anciennes
--- colonnes texte vers le format liste JSON attendu par l'application.
--- Une ancienne valeur texte libre n'est pas réinterprétée comme un canal :
--- on repart d'une liste vide pour éviter une URL ou un contact mal formé.
-do $$
-begin
-  if exists (
-    select 1 from information_schema.columns
-     where table_schema = 'public' and table_name = 'reglages'
-       and column_name = 'contact' and data_type = 'text'
-  ) then
-    alter table public.reglages alter column contact drop default;
-    alter table public.reglages alter column contact type jsonb
-      using '[]'::jsonb;
-    alter table public.reglages alter column contact set default '[]'::jsonb;
-  end if;
-  if exists (
-    select 1 from information_schema.columns
-     where table_schema = 'public' and table_name = 'reglages'
-       and column_name = 'notif' and data_type = 'text'
-  ) then
-    alter table public.reglages alter column notif drop default;
-    alter table public.reglages alter column notif type jsonb
-      using '[]'::jsonb;
-    alter table public.reglages alter column notif set default '[]'::jsonb;
-  end if;
-end $$;
-
--- Les colonnes manquantes sont ajoutées après conversion des anciennes.
-alter table public.reglages add column if not exists contact jsonb not null default '[]'::jsonb;
-alter table public.reglages add column if not exists notif   jsonb not null default '[]'::jsonb;
+-- Sur une base déjà installée, on ajoute les colonnes manquantes.
+alter table public.reglages add column if not exists contact jsonb not null default '{}'::jsonb;
+alter table public.reglages add column if not exists notif   jsonb not null default '{}'::jsonb;
 alter table public.reglages add column if not exists paiement  jsonb not null default '{"especes":true,"crypto":true,"pcs":true,"virement":false}'::jsonb;
 alter table public.reglages add column if not exists reglement jsonb not null default '{}'::jsonb;
 alter table public.reglages add column if not exists modes jsonb not null default
@@ -730,7 +703,7 @@ begin
       'Minimum de commande : ' || to_char(minimum, 'FM999999.00') || ' €.');
   end if;
 
-  mode_fr := case when coalesce(p_mode,'livraison') in ('meetup','retrait') then 0 else fr end;
+  mode_fr := case when coalesce(p_mode,'livraison') = 'retrait' then 0 else fr end;
   if mode_fr <> 0 and sous >= seuil then mode_fr := 0; end if;
 
   insert into public.commandes (
@@ -740,11 +713,7 @@ begin
   ) values (
     trim(p_client_nom), trim(p_client_tel), coalesce(p_telegram,''),
     trim(p_adresse), coalesce(p_code_postal,''), coalesce(p_ville,''),
-    case
-      when coalesce(p_mode,'livraison') in ('meetup','retrait') then 'meetup'
-      when coalesce(p_mode,'livraison') = 'envoi' then 'envoi'
-      else 'livraison'
-    end,
+    case when coalesce(p_mode,'livraison') = 'retrait' then 'retrait' else 'livraison' end,
     coalesce(p_creneau,''), propre, sous, mode_fr, sous + mode_fr,
     left(coalesce(p_note,''), 500), 0,
     -- le moyen de paiement est validé : un moyen inconnu retombe
@@ -761,7 +730,7 @@ begin
   -- le couple dans les clous côté serveur.
   if c.mode = 'envoi' and c.paiement = 'especes' then
     update public.commandes set paiement = 'crypto' where id = c.id returning * into c;
-  elsif c.mode in ('livraison','meetup') and c.paiement <> 'especes' then
+  elsif c.mode = 'livraison' and c.paiement <> 'especes' then
     update public.commandes set paiement = 'especes' where id = c.id returning * into c;
   end if;
 
@@ -783,12 +752,9 @@ begin
       headers := jsonb_build_object('Content-Type','application/json'),
       body    := jsonb_build_object(
                    'type','nouvelle_commande','ref',c.ref,
-                   'client_nom',c.client_nom,'client_tel',c.client_tel,
-                   'telegram_id',c.telegram_id,
-                   'total',c.total,'frais',c.frais,'articles',c.articles,
-                   'adresse',c.adresse,'code_postal',c.code_postal,
-                   'ville',c.ville,'creneau',c.creneau,
-                   'note',c.note,'mode',c.mode
+                   'nom',c.client_nom,'tel',c.client_tel,
+                   'total',c.total,'articles',c.articles,
+                   'adresse',c.adresse,'mode',c.mode
                  )
     );
   exception when others then
@@ -937,16 +903,16 @@ begin
     'nom', r.nom, 'slogan', r.slogan, 'baseline', r.baseline, 'accroche', r.accroche,
     'theme', r.theme, 'mini_app', r.mini_app, 'zone', r.zone,
     'livraison', r.livraison, 'etapes', r.etapes, 'infos', r.infos,
-    'contact', coalesce(r.contact, '[]'::jsonb),
-    'notif',   coalesce(r.notif,   '[]'::jsonb)
+    'contact', coalesce(r.contact, '{}'::jsonb),
+    'notif',   coalesce(r.notif,   '{}'::jsonb)
   ));
 end $$;
 
 create or replace function public.gestion_reglages_ecrire(
   p_mot_de_passe text,
   p_reglages  jsonb default '{}'::jsonb,
-  p_contact   jsonb default '[]'::jsonb,
-  p_notif     jsonb default '[]'::jsonb,
+  p_contact   jsonb default '{}'::jsonb,
+  p_notif     jsonb default '{}'::jsonb,
   p_livraison jsonb default '{}'::jsonb,
   p_infos     jsonb default '{}'::jsonb
 ) returns jsonb language plpgsql security definer set search_path = public as $$
@@ -964,10 +930,9 @@ begin
     baseline = coalesce(p_reglages->>'baseline', baseline),
     accroche = coalesce(p_reglages->>'accroche', accroche),
     theme    = coalesce(nullif(p_reglages->>'theme',''), theme),
-    -- Les canaux sont des listes : on remplace la liste entière,
-    -- sans concaténer de vieux objets ou créer des doublons.
-    contact  = coalesce(p_contact, '[]'::jsonb),
-    notif    = coalesce(p_notif, '[]'::jsonb),
+    -- le contact est fusionné : on n'efface pas un canal non transmis
+    contact  = coalesce(contact, '{}'::jsonb) || coalesce(p_contact, '{}'::jsonb),
+    notif    = coalesce(notif, '{}'::jsonb)   || coalesce(p_notif, '{}'::jsonb),
     livraison= coalesce(livraison, '{}'::jsonb) || coalesce(p_livraison, '{}'::jsonb),
     infos    = coalesce(infos, '{}'::jsonb)   || coalesce(p_infos, '{}'::jsonb),
     zone     = coalesce(nullif(p_livraison->>'zone',''), zone)
@@ -997,7 +962,6 @@ begin
   end if;
 
   select * into r from public.reglages where id = 'boutique';
-  hook := coalesce(current_setting('app.telegram_hook', true), '');
   canaux := coalesce(r.contact, '[]'::jsonb);
   if jsonb_typeof(canaux) <> 'array' then canaux := '[]'::jsonb; end if;
 
@@ -1008,9 +972,8 @@ begin
        and length(coalesce(c->>'valeur','')) > 0 then
       if (c->>'cle') = 'telegram' then
         verdicts := verdicts || jsonb_build_array(jsonb_build_object(
-          'cle','telegram','nom','Telegram',
-          'etat',case when hook <> '' then 'parti' else 'echec' end,
-          'message',case when hook <> '' then 'envoi confié à la fonction notify' else 'URL du webhook notify non configurée' end));
+          'cle','telegram','nom','Telegram','etat','parti',
+          'message','envoi confié à la fonction notify'));
       else
         verdicts := verdicts || jsonb_build_array(jsonb_build_object(
           'cle', c->>'cle', 'nom', coalesce(c->>'nom', c->>'cle'),
@@ -1020,6 +983,7 @@ begin
     end if;
   end loop;
 
+  hook := coalesce(current_setting('app.telegram_hook', true), '');
   if hook <> '' then
     begin
       perform net.http_post(
@@ -1037,6 +1001,44 @@ begin
   end if;
 
   return jsonb_build_object('ok', true, 'verdicts', verdicts, 'hook', hook <> '');
+end $$;
+
+-- --- L'ancien bloc de test, remplacé par celui du dessus ------
+-- Vérifie les canaux renseignés et confie l'envoi à l'Edge
+-- Function. Un échec est journalisé, jamais bloquant.
+create or replace function public.gestion_notifier_test(
+  p_mot_de_passe text,
+  p_whatsapp text default '', p_telegram text default '', p_email text default ''
+) returns jsonb language plpgsql security definer set search_path = public as $$
+declare canaux text[] := '{}'; hook text;
+begin
+  if not public.gestion_verifier(p_mot_de_passe) then
+    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
+  end if;
+  if coalesce(trim(p_whatsapp),'') <> '' then canaux := canaux || 'WhatsApp'; end if;
+  if coalesce(trim(p_telegram),'') <> '' then canaux := canaux || 'Telegram'; end if;
+  if coalesce(trim(p_email),'')    <> '' then canaux := canaux || 'e-mail';   end if;
+  if array_length(canaux, 1) is null then
+    return jsonb_build_object('ok', true, 'canaux', '[]'::jsonb, 'message', 'Aucun canal renseigné.');
+  end if;
+
+  hook := coalesce(current_setting('app.telegram_hook', true), '');
+  if hook <> '' then
+    begin
+      perform net.http_post(
+        url     := hook,
+        headers := jsonb_build_object('Content-Type','application/json'),
+        body    := jsonb_build_object('type','test','whatsapp',p_whatsapp,
+                                      'telegram',p_telegram,'email',p_email)
+      );
+    exception when others then
+      insert into public.envois_rates (ref, motif, charge)
+      values (null, sqlerrm, jsonb_build_object('type','test'));
+    end;
+  end if;
+
+  return jsonb_build_object('ok', true, 'canaux', to_jsonb(canaux),
+                            'hook', hook <> '');
 end $$;
 
 -- ============================================================
