@@ -162,7 +162,31 @@
       nom: "Pêche", fond: "#fff6f0", carte: "#ffffff", carte2: "#ffe9dd",
       texte: "#3d1d10", doux: "#9a6a55", accent: "#ff7e5f", aTexte: "#ffffff",
       degrade: "#ffa98f", lueur: "rgba(255,126,95,.18)"
-    }
+    },
+
+    /* ---------------- Palette sobre étendue ---------------- */
+    "ivoire": { nom:"Ivoire & champagne", fond:"#f6f2e9", carte:"#fffdf8", carte2:"#eee8dc", texte:"#28251f", doux:"#777064", accent:"#a98755", aTexte:"#ffffff", degrade:"#c7aa7b", lueur:"rgba(169,135,85,.12)" },
+    "sable": { nom:"Sable naturel", fond:"#f3eee5", carte:"#fbf8f2", carte2:"#e9dfd1", texte:"#30271f", doux:"#817363", accent:"#a77b54", aTexte:"#ffffff", degrade:"#c69a72", lueur:"rgba(167,123,84,.12)" },
+    "lin": { nom:"Lin & pierre", fond:"#efeee9", carte:"#faf9f5", carte2:"#e4e2da", texte:"#282b29", doux:"#777b73", accent:"#777e70", aTexte:"#ffffff", degrade:"#a5a99c", lueur:"rgba(119,126,112,.12)" },
+    "greige": { nom:"Grège minimal", fond:"#eeece8", carte:"#fbfaf8", carte2:"#e4e0da", texte:"#292724", doux:"#77716a", accent:"#81776d", aTexte:"#ffffff", degrade:"#aaa095", lueur:"rgba(129,119,109,.12)" },
+    "argile": { nom:"Argile douce", fond:"#f3ebe5", carte:"#fffaf6", carte2:"#e9d8cb", texte:"#35251f", doux:"#8b7164", accent:"#a7654b", aTexte:"#ffffff", degrade:"#c58a70", lueur:"rgba(167,101,75,.12)" },
+    "terracotta": { nom:"Terracotta", fond:"#f4ebe5", carte:"#fffaf6", carte2:"#ead8cc", texte:"#38251f", doux:"#8a6a5d", accent:"#b86b50", aTexte:"#ffffff", degrade:"#d18b70", lueur:"rgba(184,107,80,.12)" },
+    "sauge": { nom:"Sauge poudrée", fond:"#edf0e9", carte:"#fafbf7", carte2:"#dfe6da", texte:"#263128", doux:"#718071", accent:"#71866d", aTexte:"#ffffff", degrade:"#9aaa91", lueur:"rgba(113,134,109,.12)" },
+    "olive": { nom:"Olive & crème", fond:"#f0efe5", carte:"#fbfaf3", carte2:"#e2e0cc", texte:"#2e3024", doux:"#77785f", accent:"#7d8050", aTexte:"#ffffff", degrade:"#a5a575", lueur:"rgba(125,128,80,.12)" },
+    "foret": { nom:"Forêt profonde", fond:"#101b17", carte:"#192720", carte2:"#23352c", texte:"#f2f5ef", doux:"#a7b6aa", accent:"#91a982", aTexte:"#182319", degrade:"#b7c6a5", lueur:"rgba(145,169,130,.14)" },
+    "bleu-ardoise": { nom:"Bleu ardoise", fond:"#17212b", carte:"#202d38", carte2:"#2b3a47", texte:"#f1f4f6", doux:"#aab8c2", accent:"#8da9bd", aTexte:"#14202a", degrade:"#b4c8d5", lueur:"rgba(141,169,189,.14)" },
+    "bleu-brume": { nom:"Bleu brume", fond:"#edf2f4", carte:"#fbfdfe", carte2:"#dfe8ed", texte:"#24313a", doux:"#71818b", accent:"#64869a", aTexte:"#ffffff", degrade:"#91aebb", lueur:"rgba(100,134,154,.12)" },
+    "marine": { nom:"Marine classique", fond:"#111c2a", carte:"#1a293a", carte2:"#24364a", texte:"#f4f6fa", doux:"#a8b5c5", accent:"#9bb2cb", aTexte:"#172536", degrade:"#c0d0df", lueur:"rgba(155,178,203,.13)" },
+    "lavande": { nom:"Lavande grisée", fond:"#f0eef4", carte:"#fcfbff", carte2:"#e5e0ed", texte:"#302b38", doux:"#80788e", accent:"#8d7eaa", aTexte:"#ffffff", degrade:"#b2a5c7", lueur:"rgba(141,126,170,.12)" },
+    "rose-poudre": { nom:"Rose poudré", fond:"#f5edef", carte:"#fffafb", carte2:"#ecdee3", texte:"#34282d", doux:"#8d747d", accent:"#ad7e8d", aTexte:"#ffffff", degrade:"#cba5b0", lueur:"rgba(173,126,141,.12)" },
+    "peche-pale": { nom:"Pêche pastel", fond:"#f8f0e9", carte:"#fffdf9", carte2:"#f0e1d4", texte:"#3a2c25", doux:"#92796a", accent:"#c18a68", aTexte:"#ffffff", degrade:"#d9aa8d", lueur:"rgba(193,138,104,.12)" },
+    "charbon": { nom:"Charbon & platine", fond:"#17191b", carte:"#222528", carte2:"#2d3235", texte:"#f4f5f5", doux:"#aeb4b6", accent:"#c0c5c6", aTexte:"#202426", degrade:"#e0e3e3", lueur:"rgba(192,197,198,.12)" },
+    "graphite": { nom:"Graphite", fond:"#202326", carte:"#292e32", carte2:"#353c41", texte:"#f2f4f5", doux:"#adb5b9", accent:"#a7b4bd", aTexte:"#20272b", degrade:"#c4cdd2", lueur:"rgba(167,180,189,.12)" },
+    "bordeaux": { nom:"Bordeaux feutré", fond:"#21171b", carte:"#302127", carte2:"#3c2a31", texte:"#f8f1f3", doux:"#c0aab1", accent:"#c18b9b", aTexte:"#28181e", degrade:"#d5a9b5", lueur:"rgba(193,139,155,.13)" },
+    "miel": { nom:"Miel doux", fond:"#f4efe4", carte:"#fffdf7", carte2:"#e9dfca", texte:"#352d20", doux:"#897b61", accent:"#ad8b4d", aTexte:"#ffffff", degrade:"#c5a96f", lueur:"rgba(173,139,77,.12)" },
+    "cacao": { nom:"Cacao & crème", fond:"#211b17", carte:"#2d2520", carte2:"#3a3028", texte:"#f7f1e9", doux:"#c1b09d", accent:"#c39a6b", aTexte:"#261b12", degrade:"#dfbd91", lueur:"rgba(195,154,107,.14)" },
+    "menthe-pale": { nom:"Menthe légère", fond:"#edf3ef", carte:"#fbfdfb", carte2:"#dfeae3", texte:"#26332c", doux:"#74877b", accent:"#6f9a82", aTexte:"#ffffff", degrade:"#a3c5ae", lueur:"rgba(111,154,130,.12)" },
+    "gris-perle": { nom:"Gris perle", fond:"#eff0f1", carte:"#ffffff", carte2:"#e3e6e8", texte:"#292e32", doux:"#777f85", accent:"#788b98", aTexte:"#ffffff", degrade:"#a9b7bf", lueur:"rgba(120,139,152,.12)" }
   };
 
   var ORDRE = [
@@ -172,8 +196,32 @@
     "neon-turquoise", "neon-cyan", "neon-azur", "neon-bleu",
     "neon-indigo", "neon-violet", "neon-prune", "neon-laser",
     "vert-torrefie", "violet-nuit", "rouge-cerise",
-    "cyan-glace", "bonbon", "peche", "brume-claire"
+    "cyan-glace", "bonbon", "peche", "brume-claire",
+    "ivoire", "sable", "lin", "greige", "argile", "terracotta", "sauge", "olive",
+    "foret", "bleu-ardoise", "bleu-brume", "marine", "lavande", "rose-poudre",
+    "peche-pale", "charbon", "graphite", "bordeaux", "miel", "cacao", "menthe-pale", "gris-perle"
   ];
+
+  var SECTEURS = {
+    cafe: { nom:"Café, thé & boissons", emoji:"☕", description:"Chaleureux, artisanal et gourmand", palette:"nuit-cafe", layout:"signature", hero:"Le goût du bon", accent:"commence ici" },
+    mode: { nom:"Mode & accessoires", emoji:"👗", description:"Éditorial, photos fortes et élégance", palette:"greige", layout:"editorial", hero:"Le style", accent:"à votre image" },
+    beaute: { nom:"Beauté & soins", emoji:"✦", description:"Doux, lumineux et épuré", palette:"rose-poudre", layout:"visual", hero:"Prenez soin", accent:"de vous" },
+    bijoux: { nom:"Bijoux & montres", emoji:"💍", description:"Précieux, contrasté et raffiné", palette:"charbon", layout:"framed", hero:"Les détails", accent:"font la différence" },
+    maison: { nom:"Maison & décoration", emoji:"⌂", description:"Naturel, aéré et inspirant", palette:"sauge", layout:"editorial", hero:"Un intérieur", accent:"qui vous ressemble" },
+    alimentation: { nom:"Alimentation & épicerie", emoji:"🥬", description:"Frais, lisible et convivial", palette:"ivoire", layout:"grid", hero:"Le meilleur", accent:"à partager" },
+    tech: { nom:"Électronique & high-tech", emoji:"⌘", description:"Précis, moderne et fonctionnel", palette:"bleu-ardoise", layout:"compact", hero:"La technologie", accent:"en toute simplicité" },
+    sport: { nom:"Sport & outdoor", emoji:"🏃", description:"Énergique, robuste et direct", palette:"foret", layout:"dynamic", hero:"Passez", accent:"à l'action" },
+    animaux: { nom:"Animaux & accessoires", emoji:"🐾", description:"Bienveillant, doux et naturel", palette:"menthe-pale", layout:"grid", hero:"Le bonheur", accent:"de vos compagnons" },
+    enfants: { nom:"Enfants & jouets", emoji:"🧸", description:"Ludique, pastel et rassurant", palette:"peche-pale", layout:"grid", hero:"Des idées", accent:"pour grandir" },
+    livres: { nom:"Livres & papeterie", emoji:"📚", description:"Calme, éditorial et culturel", palette:"lin", layout:"editorial", hero:"La curiosité", accent:"à chaque page" },
+    artisanat: { nom:"Artisanat & créations", emoji:"🧵", description:"Authentique, texturé et singulier", palette:"argile", layout:"signature", hero:"Fait avec", accent:"intention" },
+    jardin: { nom:"Jardin & plantes", emoji:"🌿", description:"Végétal, frais et apaisant", palette:"olive", layout:"visual", hero:"Un peu de nature", accent:"chez vous" },
+    auto: { nom:"Auto & accessoires", emoji:"🚘", description:"Technique, sobre et structuré", palette:"graphite", layout:"compact", hero:"L'équipement", accent:"bien choisi" },
+    loisirs: { nom:"Loisirs & culture", emoji:"🎨", description:"Créatif, coloré avec mesure", palette:"lavande", layout:"dynamic", hero:"Vos passions", accent:"prennent vie" },
+    luxe: { nom:"Luxe & belles pièces", emoji:"◇", description:"Minimal, espace et finitions soignées", palette:"ivoire", layout:"premium", hero:"L'exception", accent:"dans chaque détail" },
+    general: { nom:"Boutique généraliste", emoji:"▦", description:"Polyvalent, clair et équilibré", palette:"bleu-brume", layout:"grid", hero:"Découvrez", accent:"notre sélection" },
+    services: { nom:"Services & réservations", emoji:"✧", description:"Clair, professionnel et rassurant", palette:"marine", layout:"premium", hero:"Un service", accent:"simple et efficace" }
+  };
 
   var RACINE = document.documentElement;
 
@@ -199,6 +247,16 @@
       document.head.appendChild(mc);
     }
     mc.setAttribute("content", p.fond);
+    var rgb = /^#([0-9a-f]{6})$/i.exec(p.fond);
+    var clair = false;
+    if (rgb) {
+      var hx = rgb[1];
+      var rr = parseInt(hx.slice(0, 2), 16), gg = parseInt(hx.slice(2, 4), 16), bb = parseInt(hx.slice(4, 6), 16);
+      clair = (rr * 299 + gg * 587 + bb * 114) / 1000 > 148;
+    }
+    RACINE.style.colorScheme = clair ? "light" : "dark";
+    var cs = document.querySelector('meta[name="color-scheme"]');
+    if (cs) cs.setAttribute("content", clair ? "light" : "dark");
     RACINE.setAttribute("data-theme", nom);
     return p;
   }
@@ -223,7 +281,15 @@
     palettes: PALETTES,
     ordre: ORDRE.filter(function (k) { return !!PALETTES[k]; }),
     liste: Object.keys(PALETTES),
+    secteurs: SECTEURS,
     appliquer: appliquer,
+    appliquerSecteur: function (id) {
+      var profil = SECTEURS[id] || SECTEURS.general;
+      RACINE.setAttribute("data-sector", id in SECTEURS ? id : "general");
+      appliquer(profil.palette);
+      RACINE.setAttribute("data-catalog-layout", profil.layout);
+      return profil;
+    },
     vignette: vignette
   };
 })();

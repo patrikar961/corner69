@@ -114,8 +114,19 @@
       livraison: base.livraison || {}, infos: base.infos || {},
       contact: [], parrainage: { actif: true, type: "pct", parrain: 10, filleul: 10, minimum: 20, max_remise: 30 }
     };
+    ETAT.r.infos = ETAT.r.infos || {};
+    ETAT.r.infos.secteur = ETAT.r.infos.secteur || "cafe";
+    var profilInitial = (window.Corner69Theme && window.Corner69Theme.secteurs[ETAT.r.infos.secteur]) || { palette: "cacao", layout: "signature" };
+    if (!enregistre) ETAT.r.theme = profilInitial.palette;
+    ETAT.r.infos.catalogue_layout = ETAT.r.infos.catalogue_layout || lire("corner69.catalogue.layout", profilInitial.layout);
     ETAT.contact = contactsVersObjet(ETAT.r.contact);
     ETAT.notif = (ETAT.r.notif && !Array.isArray(ETAT.r.notif)) ? ETAT.r.notif : {};
+    if (window.Corner69Theme) {
+      var secteurDemo = ETAT.r.infos.secteur;
+      document.documentElement.setAttribute("data-sector", secteurDemo);
+      window.Corner69Theme.appliquer(ETAT.r.theme || (window.Corner69Theme.secteurs[secteurDemo] || window.Corner69Theme.secteurs.cafe).palette);
+      document.documentElement.setAttribute("data-catalog-layout", ETAT.r.infos.catalogue_layout || (window.Corner69Theme.secteurs[secteurDemo] || window.Corner69Theme.secteurs.cafe).layout);
+    }
     coque();
     rendre();
   }
@@ -184,6 +195,12 @@
     API.reglagesGestion(mdp()).then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.erreur) || "Accès refusé.");
       ETAT.r = r.reglages || {};
+      if (window.Corner69Theme) {
+        var secteurInitial = (ETAT.r.infos && ETAT.r.infos.secteur) || "cafe";
+        document.documentElement.setAttribute("data-sector", secteurInitial);
+        window.Corner69Theme.appliquer(ETAT.r.theme || (window.Corner69Theme.secteurs[secteurInitial] || window.Corner69Theme.secteurs.cafe).palette);
+        document.documentElement.setAttribute("data-catalog-layout", (ETAT.r.infos && ETAT.r.infos.catalogue_layout) || (window.Corner69Theme.secteurs[secteurInitial] || window.Corner69Theme.secteurs.cafe).layout);
+      }
       ETAT.contact = contactsVersObjet(ETAT.r.contact);
       ETAT.notif = (ETAT.r.notif && !Array.isArray(ETAT.r.notif)) ? ETAT.r.notif : {};
       if (ETAT.r.infos && ETAT.r.infos.catalogue_layout) {
@@ -349,6 +366,21 @@
         '<p class="r-aide" id="rDispositionEtat" aria-live="polite">Le style sélectionné sera appliqué à la prochaine ouverture de l’espace Gestion.</p>' +
       '</section>' +
 
+      /* --- Profil sectoriel multiboutique ---------------------- */
+      '<section class="r-bloc r-bloc--accent r-sector-section"><h2 class="r-titre">Profil de boutique — démo multiboutique</h2>' +
+        '<p class="r-aide">Choisissez le secteur de votre commerce. La boutique adapte ses couleurs, son style de cartes, son catalogue et sa présentation. Vous pouvez ensuite affiner les couleurs et la disposition ci-dessous.</p>' +
+        '<div class="r-sector-grid" id="rSectorGrid" role="group" aria-label="Secteur d’activité">' +
+          (window.Corner69Theme ? Object.keys(window.Corner69Theme.secteurs).map(function (k) {
+            var v = window.Corner69Theme.secteurs[k], active = (i.secteur || "cafe") === k;
+            return '<button class="r-sector-choice" type="button" data-store-sector="' + k + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+              '<span class="r-sector-emoji">' + v.emoji + '</span><b>' + v.nom + '</b><small>' + v.description + '</small>' +
+              '<span class="r-sector-selected">' + (active ? '✓ Sélectionné' : 'Choisir ce secteur') + '</span></button>';
+          }).join("") : "") +
+        '</div>' +
+        '<p class="r-aide" id="rSectorEtat" aria-live="polite">Le profil choisi est appliqué immédiatement à la boutique.</p>' +
+        '<a class="btn btn--fantome btn--mini r-sector-preview-link" href="index.html">Voir l’aperçu de ma boutique ↗</a>' +
+      '</section>' +
+
       /* --- Apparence + compte ---------------------------------- */
       '<section class="r-bloc"><h2 class="r-titre">Apparence de la boutique</h2>' +
         '<p class="r-aide">Choisissez les couleurs de la boutique. Faites défiler les palettes horizontalement.</p>' +
@@ -372,7 +404,7 @@
             ["dynamic","Style dynamique","Alternance décalée"],
             ["signature","Boutique signature","Cartes centrées et arrondies"]
           ].map(function (v) {
-            var active = lire("corner69.catalogue.layout", (r.infos && r.infos.catalogue_layout) || "grid") === v[0];
+            var active = lire("corner69.catalogue.layout", (r.infos && r.infos.catalogue_layout) || ((window.Corner69Theme && window.Corner69Theme.secteurs[i.secteur || "cafe"]) || {}).layout || "grid") === v[0];
             return '<button class="r-catalog-choice" type="button" data-catalog-layout="' + v[0] + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
               '<span class="r-catalog-preview r-catalog-preview--' + v[0] + '"><i></i><i></i><i></i><i></i></span>' +
               '<b>' + v[1] + '</b><small>' + v[2] + '</small><span class="r-catalog-selected">' + (active ? '✓ Sélectionné' : 'Choisir ce style') + '</span>' +
@@ -471,7 +503,7 @@
         minimum: nombre("#rMinimum"),
         creneaux: val("#rCreneaux").split(",").map(function (x) { return x.trim(); }).filter(Boolean)
       },
-      p_infos: { retrait: val("#rRetrait"), catalogue_layout: lire("corner69.catalogue.layout", (ETAT.r.infos && ETAT.r.infos.catalogue_layout) || "grid") },
+      p_infos: { retrait: val("#rRetrait"), secteur: (ETAT.r.infos && ETAT.r.infos.secteur) || "cafe", catalogue_layout: lire("corner69.catalogue.layout", (ETAT.r.infos && ETAT.r.infos.catalogue_layout) || "grid") },
       p_modes: {
         meetup: $("#mMeetup") ? $("#mMeetup").checked : false,
         livraison: $("#mLivraison") ? $("#mLivraison").checked : false,
@@ -498,6 +530,7 @@
       var r0 = ETAT.r || {};
       r0.nom = val("#rNom"); r0.slogan = val("#rSlogan");
       r0.baseline = val("#rBaseline"); r0.accroche = val("#rAccroche");
+      r0.theme = ETAT.r.theme || r0.theme || "cacao";
       r0.livraison = r0.livraison || {};
       r0.livraison.zone = val("#rZone");
       r0.livraison.frais = nombre("#rFrais");
@@ -507,6 +540,7 @@
       r0.infos = r0.infos || {};
       r0.infos.retrait = val("#rRetrait");
       r0.infos.catalogue_layout = lire("corner69.catalogue.layout", (r0.infos && r0.infos.catalogue_layout) || "grid");
+      r0.infos.secteur = (ETAT.r.infos && ETAT.r.infos.secteur) || r0.infos.secteur || "cafe";
       /* Les canaux se construisent à partir des champs remplis :
          un canal vide et éteint ne doit pas apparaître côté client. */
       r0.contact = construireCanaux();
@@ -599,6 +633,37 @@
       Object.keys(defaults).forEach(function(k){var el=$("#a"+k.charAt(0).toUpperCase()+k.slice(1));if(el)el.value=defaults[k];});
       apercuAccueil(); dire("Modèle d’origine restauré dans l’aperçu", "ok"); return;
     }
+    var secteurBtn = e.target.closest("#rSectorGrid [data-store-sector]");
+    if (secteurBtn) {
+      var secteurId = secteurBtn.getAttribute("data-store-sector");
+      var profilSecteur = window.Corner69Theme && window.Corner69Theme.secteurs[secteurId];
+      if (!profilSecteur) return;
+      ETAT.r = ETAT.r || {}; ETAT.r.infos = ETAT.r.infos || {};
+      ETAT.r.infos.secteur = secteurId;
+      ETAT.r.theme = profilSecteur.palette;
+      ETAT.r.infos.catalogue_layout = profilSecteur.layout;
+      if (window.Corner69Theme) window.Corner69Theme.appliquerSecteur(secteurId);
+      try {
+        localStorage.setItem("corner69.theme", JSON.stringify(profilSecteur.palette));
+        localStorage.setItem("corner69.catalogue.layout", JSON.stringify(profilSecteur.layout));
+      } catch (err) {}
+      $$("#rSectorGrid [data-store-sector]").forEach(function (b) {
+        var active = b.getAttribute("data-store-sector") === secteurId;
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+        var label = b.querySelector(".r-sector-selected"); if (label) label.textContent = active ? "✓ Sélectionné" : "Choisir ce secteur";
+      });
+      $$("#rThemeStrip [data-theme]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-theme") === profilSecteur.palette ? "true" : "false"); });
+      $$("#rCatalogLayouts [data-catalog-layout]").forEach(function (b) {
+        var active = b.getAttribute("data-catalog-layout") === profilSecteur.layout;
+        b.setAttribute("aria-pressed", active ? "true" : "false");
+        var label = b.querySelector(".r-catalog-selected"); if (label) label.textContent = active ? "✓ Sélectionné" : "Choisir ce style";
+      });
+      var sectorState = $("#rSectorEtat"); if (sectorState) sectorState.textContent = "Profil « " + profilSecteur.nom + " » appliqué : couleurs, catalogue et identité visuelle adaptés. Vous pouvez encore personnaliser les réglages.";
+      var themeState = $("#rThemeEtat"); if (themeState) themeState.textContent = "Palette « " + window.Corner69Theme.palettes[profilSecteur.palette].nom + " » appliquée.";
+      var catState = $("#rCatalogEtat"); if (catState) catState.textContent = "Présentation « " + profilSecteur.layout + " » appliquée automatiquement pour ce secteur.";
+      dire("Profil de boutique appliqué", "ok");
+      return;
+    }
     var palette = e.target.closest("#rThemeStrip [data-theme]");
     if (palette) {
       var nomPalette = palette.getAttribute("data-theme");
@@ -656,8 +721,12 @@
   });
 
   function demarrer() {
-    var theme = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.theme) || "nuit-cafe";
+    var baseInfos = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.infos) || {};
+    var secteur = baseInfos.secteur || "cafe";
+    var theme = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.theme) || "cacao";
+    try { var demoReg = JSON.parse(localStorage.getItem("corner69.reglages.demo")) || {}; if (demoReg.theme) theme = demoReg.theme; if (demoReg.infos && demoReg.infos.secteur) secteur = demoReg.infos.secteur; } catch (e) {}
     if (window.Corner69Theme) window.Corner69Theme.appliquer(theme);
+    document.documentElement.setAttribute("data-sector", secteur);
     var disposition = lire("corner69.dashboard.layout", "classic");
     document.documentElement.setAttribute("data-dashboard-layout", disposition);
     var catalogue = lire("corner69.catalogue.layout", (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.infos && window.CORNER69.identite.infos.catalogue_layout) || "grid");

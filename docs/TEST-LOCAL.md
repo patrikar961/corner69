@@ -29,7 +29,7 @@ Ces codes sont uniquement des codes de démonstration publics. Ils ne constituen
 8. Revenir dans Gestion → Livreurs, désactiver ou supprimer le livreur : les commandes doivent redevenir non affectées.
 9. Actualiser chaque page et vérifier que les données locales restent présentes.
 10. Refaire le parcours avec Meet-up et Envoi pour vérifier que ces modes ne sont pas envoyés par erreur dans la tournée locale.
-11. Dans Gestion → Envois, retrouver les commandes en mode colis et vérifier les filtres : à préparer, prêts, expédiés et livrés.
+11. Dans Gestion → Commandes → Envois, retrouver les commandes en mode colis et vérifier les filtres : à préparer, prêts, expédiés et livrés.
 12. Pour un envoi déclaré payé, confirmer le paiement puis faire avancer les étapes jusqu'à « Expédié » et « Livré ». Vérifier qu'un colis non payé ne peut pas être marqué expédié.
 13. Vérifier les coordonnées, l'adresse d'envoi et le contenu du colis depuis la carte dédiée.
 14. Répéter la vérification à 390 px, 820 px et sur un écran large : aucun débordement horizontal ne doit apparaître.
@@ -54,3 +54,15 @@ Ces codes sont uniquement des codes de démonstration publics. Ils ne constituen
 5. Modifier le délai, la durée et la fréquence, puis enregistrer.
 6. Recharger Réglages et vérifier que les choix sont conservés.
 7. Ouvrir la boutique sur un téléphone non installé pour vérifier le panneau côté client. Le panneau ne s’affiche pas dans Telegram ni lorsque la boutique est déjà installée.
+
+
+## Vérifier la démo multiboutique et les styles
+
+1. Ouvrir Réglages (`corner69`) puis le panneau « Profil de boutique — démo multiboutique ».
+2. Sélectionner successivement Mode, Beauté, Bijoux, Maison, Alimentation, High-tech, Sport et les autres secteurs.
+3. Cliquer « Voir l’aperçu de ma boutique » après chaque sélection : vérifier que les couleurs, la forme des cartes, le cadrage et le bandeau changent.
+4. Revenir aux Réglages : choisir une autre palette dans la palette complète, puis un autre style de catalogue. Enregistrer et vérifier que ces personnalisations sont conservées.
+5. Tester une palette claire et une sombre : les champs et contrôles natifs doivent rester lisibles.
+6. Dans Gestion, vérifier que la navigation principale ne comporte plus d'onglet Envois ; ouvrir Commandes et utiliser la sous-rubrique Envois.
+
+Note : les profils sectoriels sont des aperçus de métier sur le catalogue de démonstration commun. Ils ne constituent pas encore des catalogues ou des comptes indépendants par boutique.

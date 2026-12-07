@@ -179,3 +179,24 @@ Cette V9 est une **démo locale de recette**, pas une version de production. Les
 - `tests-local.py` : contrôles existants et tests statiques des huit choix, de leurs sélecteurs CSS, de l'application immédiate et de la persistance.
 - Vérification des références HTML locales et de l'équilibre des accolades CSS.
 - Le rendu interactif réel dans Safari iPhone et la réception des notifications réelles nécessitent encore un essai sur l'appareil et le projet Supabase du commerçant.
+
+
+## Mise à jour V13 — profils sectoriels et navigation Commandes
+
+- Ajout de 18 profils sectoriels dans les réglages, chacun avec une palette, une disposition de catalogue et des règles visuelles dédiées.
+- Ajout de 22 palettes sobres à la bibliothèque existante ; 49 palettes sont maintenant proposées. Les thèmes clairs ajustent également `color-scheme`.
+- Le secteur est mémorisé dans `reglages.infos.secteur`, le thème dans `reglages.theme`, et la mise en page dans `reglages.infos.catalogue_layout`.
+- L'accueil de la boutique adapte son accroche au secteur choisi.
+- La rubrique Envois est imbriquée dans Commandes, sans être un onglet principal. Les filtres et transitions d'expédition existants sont conservés.
+
+### Contrôles effectués
+
+- `node --check` sur `app.js`, `gestion.js`, `reglages.js` et `theme.js` : réussi.
+- `python3 tests-local.py` : réussi, y compris les contrôles des profils sectoriels, des palettes sobres et de la navigation Commandes → Envois.
+- Équilibre des accolades CSS : réussi.
+- Vérification HTTP locale des pages et scripts modifiés : réponses 200.
+- Une tentative de rendu Chromium headless n'a pas abouti dans l'environnement de contrôle ; l'affichage visuel réel dans Safari iPhone reste à valider sur l'appareil.
+
+### Limite multiboutique
+
+Le sélecteur simule actuellement plusieurs identités visuelles de commerce sur la démo et persiste le secteur dans les réglages. Le schéma Supabase de cette version stocke encore une seule boutique (`reglages.id = 'boutique'`). La vraie séparation de plusieurs commerces nécessite une migration multi-tenant (boutique_id, RLS, propriétaires, catalogue et commandes isolés par boutique) ; elle n'est pas déclarée comme réalisée dans cette archive.

@@ -21,6 +21,7 @@
     produits: [],
     parrainage: null,
     onglet: "commandes",
+    commandesVue: "commandes",
     filtreEnvoi: "tous"
   };
   var CLE_MDP = "corner69.gestion.mdp";
@@ -170,7 +171,6 @@
         '<button class="g-onglet" data-onglet="avis" type="button">Avis</button>' +
         '<button class="g-onglet" data-onglet="catalogue" type="button">Catalogue</button>' +
         '<button class="g-onglet" data-onglet="livreurs" type="button">Livreurs</button>' +
-        '<button class="g-onglet" data-onglet="envois" type="button">📦 Envois</button>' +
         '<button class="g-onglet" data-onglet="crypto" type="button">Règlement</button>' +
         '<button class="g-onglet" data-onglet="parrainage" type="button">Parrainage</button>' +
         '<a class="g-onglet" href="reglages.html">Réglages</a>' +
@@ -223,12 +223,11 @@
     $$(".g-onglet").forEach(function (b) {
       b.classList.toggle("actif", b.getAttribute("data-onglet") === ETAT.onglet);
     });
-    if (ETAT.onglet === "commandes") rendreCommandes();
+    if (ETAT.onglet === "commandes") { if (ETAT.commandesVue === "envois") rendreEnvois(); else rendreCommandes(); }
     if (ETAT.onglet === "recap") rendreRecap();
     if (ETAT.onglet === "avis") rendreAvis();
     if (ETAT.onglet === "catalogue") rendreEditeur();
     if (ETAT.onglet === "livreurs") rendreLivreurs();
-    if (ETAT.onglet === "envois") rendreEnvois();
     if (ETAT.onglet === "crypto") { $("#gCorpsGestion").innerHTML = blocCrypto(); }
     if (ETAT.onglet === "parrainage") rendreParrainage();
   }
@@ -318,7 +317,12 @@
     var et = etapes();
     var enAttente = ETAT.commandes.filter(function (c) { return Number(c.etape) === 0; }).length;
 
+    var nbEnvois = ETAT.commandes.filter(function (c) { return c.mode === "envoi" && c.statut !== "archivee" && c.statut !== "annulee"; }).length;
     $("#gCorpsGestion").innerHTML =
+      '<div class="g-commandes-sousnav" role="group" aria-label="Commandes et envois">' +
+        '<button type="button" data-command-view="commandes" aria-pressed="true">Commandes</button>' +
+        '<button type="button" data-command-view="envois" aria-pressed="false">📦 Envois <span>' + nbEnvois + '</span></button>' +
+      '</div>' +
       (enAttente && (ETAT.filtre === "toutes" || ETAT.filtre === "attente")
         ? '<div class="bandeau bandeau--accent">' + enAttente + ' commande' + (enAttente > 1 ? "s" : "") +
           ' à préparer.</div>'
@@ -573,7 +577,11 @@
     });
     var nomsEtapes = ["Commande reçue", "En préparation", "Prêt à expédier", "Expédié", "Livré"];
 
-    var html = '<section class="g-envois-intro">' +
+    var html = '<div class="g-commandes-sousnav" role="group" aria-label="Commandes et envois">' +
+      '<button type="button" data-command-view="commandes" aria-pressed="false">Commandes</button>' +
+      '<button type="button" data-command-view="envois" aria-pressed="true">📦 Envois <span>' + compte.tous + '</span></button>' +
+      '</div>' +
+      '<section class="g-envois-intro">' +
       '<div><span class="g-envois-kicker">LOGISTIQUE · COLIS</span>' +
       '<h2>Gestion des envois</h2>' +
       '<p>Suivez la préparation et l’expédition des commandes envoyées par colis.</p></div>' +
@@ -1530,6 +1538,9 @@
 
     var ong = t.closest("[data-onglet]");
     if (ong) { ETAT.onglet = ong.getAttribute("data-onglet"); rendre(); return; }
+
+    var sousVueCommande = t.closest("[data-command-view]");
+    if (sousVueCommande) { ETAT.onglet = "commandes"; ETAT.commandesVue = sousVueCommande.getAttribute("data-command-view"); rendre(); return; }
 
     var ef = t.closest("[data-envoifiltre]");
     if (ef) { ETAT.filtreEnvoi = ef.getAttribute("data-envoifiltre"); rendreEnvois(); return; }

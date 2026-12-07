@@ -165,10 +165,12 @@
       }
     } catch (e) {}
 
-    /* Le thème choisi par le commerçant s'applique à toute la boutique. */
-    var th = lire("corner69.theme", null);
+    /* Le profil sectoriel définit l'identité visuelle de chaque boutique. */
+    var secteurBoutique = (ETAT.reglages && ETAT.reglages.infos && ETAT.reglages.infos.secteur) || "cafe";
+    document.documentElement.setAttribute("data-sector", secteurBoutique);
+    var th = lire("corner69.theme", null) || (ETAT.reglages && ETAT.reglages.theme) || ((window.Corner69Theme && window.Corner69Theme.secteurs[secteurBoutique]) || {}).palette;
     if (th && window.Corner69Theme) window.Corner69Theme.appliquer(th);
-    var layoutCatalogue = lire("corner69.catalogue.layout", (ETAT.reglages && ETAT.reglages.infos && ETAT.reglages.infos.catalogue_layout) || "grid");
+    var layoutCatalogue = lire("corner69.catalogue.layout", (ETAT.reglages && ETAT.reglages.infos && ETAT.reglages.infos.catalogue_layout) || ((window.Corner69Theme && window.Corner69Theme.secteurs[secteurBoutique]) || {}).layout || "grid");
     document.documentElement.setAttribute("data-catalog-layout", layoutCatalogue);
     ETAT.panier = lire(CLE.panier, []) || [];
     ETAT.mesRefs = lire(CLE.mesRefs, []) || [];
@@ -186,6 +188,12 @@
       if (r[0] && r[0].length) ETAT.produits = r[0].map(normaliser);
       if (r[1]) ETAT.reglages = Object.assign({}, ETAT.reglages, r[1]);
       if (r[2]) ETAT.avis = r[2];
+      if (r[1] && r[1].infos) {
+        var secteurEnLigne = r[1].infos.secteur || "cafe";
+        document.documentElement.setAttribute("data-sector", secteurEnLigne);
+        if (window.Corner69Theme && r[1].theme) window.Corner69Theme.appliquer(r[1].theme);
+        if (r[1].infos.catalogue_layout) document.documentElement.setAttribute("data-catalog-layout", r[1].infos.catalogue_layout);
+      }
       if (r[1] && r[1].infos && r[1].infos.catalogue_layout) {
         document.documentElement.setAttribute("data-catalog-layout", r[1].infos.catalogue_layout);
         ecrire("corner69.catalogue.layout", r[1].infos.catalogue_layout);
@@ -378,8 +386,11 @@
   function rendreBoutique() {
     var l = listeFiltree();
     var r = ETAT.reglages || {};
-    $("#herosTitre").innerHTML = 'Le bon grain,<br><em>torréfié</em> pour vous.';
-    $("#herosTexte").textContent = r.accroche || "";
+    var secteurId = (r.infos && r.infos.secteur) || document.documentElement.getAttribute("data-sector") || "cafe";
+    var profilSecteur = (window.Corner69Theme && window.Corner69Theme.secteurs[secteurId]) || { hero:"Découvrez", accent:"notre sélection", description:"Une sélection choisie avec soin." };
+    $("#herosTitre").innerHTML = esc(profilSecteur.hero) + '<br><em>' + esc(profilSecteur.accent) + '</em>';
+    $("#herosTexte").textContent = r.accroche || profilSecteur.description || "";
+    var oeilHero = document.querySelector(".heros .oeil"); if (oeilHero) oeilHero.textContent = r.slogan || r.nom || profilSecteur.nom || "La boutique";
     $("#herosNote").textContent = (r.livraison && r.livraison.zone) ? ("Livraison : " + r.livraison.zone) : "";
     $("#compteProduits").textContent = l.length + (l.length > 1 ? " références" : " référence");
     $("#banniere") && ($("#banniere").innerHTML = blocBandeauBoutique());
@@ -2078,8 +2089,11 @@
      DÉMARRAGE
      ======================================================= */
   function demarrer() {
-    var theme = lire("corner69.theme", null) || (CFG.identite && CFG.identite.theme) || "nuit-cafe";
+    var secteurInitial = (CFG.identite && CFG.identite.infos && CFG.identite.infos.secteur) || "cafe";
+    var profilInitial = window.Corner69Theme.secteurs[secteurInitial] || window.Corner69Theme.secteurs.cafe;
+    var theme = lire("corner69.theme", null) || (CFG.identite && CFG.identite.theme) || profilInitial.palette || "nuit-cafe";
     window.Corner69Theme.appliquer(theme);
+    document.documentElement.setAttribute("data-sector", secteurInitial);
 
     if (tg) {
       tg.ready();
@@ -2097,6 +2111,9 @@
       $("#marqueNom").innerHTML = esc(r.nom || "CORNER69").replace(/(\d+)$/, "<b>$1</b>");
       $("#marqueTag").textContent = r.slogan || "";
       document.title = (r.nom || "CORNER69") + (r.slogan ? " — " + r.slogan : "");
+      var descriptionMeta = document.querySelector('meta[name="description"]');
+      var profilMeta = (r.infos && window.Corner69Theme.secteurs[r.infos.secteur || "cafe"]) || window.Corner69Theme.secteurs.cafe;
+      if (descriptionMeta) descriptionMeta.setAttribute("content", (r.nom || "La boutique") + " — " + (profilMeta.description || "Découvrez la sélection de la boutique."));
       $("#bandeau").innerHTML = '<b>Démo</b><span>' +
         (API.enLigne
           ? "Boutique en ligne : les commandes sont transmises à la boutique."

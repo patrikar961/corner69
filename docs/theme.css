@@ -154,3 +154,57 @@
 .r-catalog-preview--signature{grid-template-columns:1fr;grid-template-rows:1fr 1fr 1fr;justify-items:center}
 .r-catalog-preview--signature i{width:78%;border-radius:9px}
 @media(max-width:380px){.r-catalog-choice{flex-basis:158px}.r-catalog-preview{height:74px}}
+
+
+/* PROFILS MULTIBOUTIQUES : choix du secteur et aperçu visuel */
+.r-sector-section{grid-column:1/-1}
+.r-sector-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
+.r-sector-choice{min-width:0;display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;gap:3px 9px;padding:11px;border:1px solid var(--c-bordure);border-radius:14px;background:var(--c-carte2);color:var(--c-texte);text-align:left;font:inherit;cursor:pointer;transition:border-color .16s,box-shadow .16s,transform .16s}
+.r-sector-choice[aria-pressed="true"]{border-color:var(--c-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--c-accent) 22%,transparent)}
+.r-sector-choice:active{transform:scale(.985)}
+.r-sector-emoji{grid-row:1/4;width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:var(--c-carte);font-size:19px}
+.r-sector-choice b{font-size:12px;line-height:1.25}
+.r-sector-choice small{font-size:10px;line-height:1.3;color:var(--c-doux);min-height:26px}
+.r-sector-selected{font-size:10px;font-weight:800;color:var(--c-accent)}
+.r-sector-preview-link{display:inline-flex;margin-top:3px;text-decoration:none}
+@media(min-width:650px){.r-sector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1040px){.r-sector-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Identité visuelle par métier : formes, rythme, densité et détails. */
+:root[data-sector="mode"] .carte{border-radius:4px;box-shadow:none}
+:root[data-sector="mode"] .carte__nom{font-size:14px;letter-spacing:-.25px}
+:root[data-sector="beaute"] .carte{border-radius:20px;box-shadow:0 8px 26px rgba(80,48,58,.07)}
+:root[data-sector="beaute"] .carte__media{aspect-ratio:1/1}
+:root[data-sector="bijoux"] .carte{border-radius:3px;border-width:1px}
+:root[data-sector="bijoux"] .carte__media{aspect-ratio:1/1}
+:root[data-sector="maison"] .carte{border-radius:16px;box-shadow:0 7px 22px rgba(42,53,43,.07)}
+:root[data-sector="alimentation"] .carte{border-radius:12px}
+:root[data-sector="alimentation"] .carte__media{aspect-ratio:5/4}
+:root[data-sector="tech"] .carte{border-radius:10px;box-shadow:0 5px 16px rgba(0,0,0,.12)}
+:root[data-sector="tech"] .carte__nom{letter-spacing:-.35px}
+:root[data-sector="sport"] .carte{border-radius:8px}
+:root[data-sector="sport"] .carte__media{aspect-ratio:4/3}
+:root[data-sector="animaux"] .carte{border-radius:19px}
+:root[data-sector="enfants"] .carte{border-radius:20px;border-width:2px}
+:root[data-sector="livres"] .carte{border-radius:5px;box-shadow:none}
+:root[data-sector="livres"] .carte__media{aspect-ratio:3/4}
+:root[data-sector="artisanat"] .carte{border-radius:15px;border-style:dashed}
+:root[data-sector="jardin"] .carte{border-radius:18px}
+:root[data-sector="jardin"] .carte__media{aspect-ratio:1/1}
+:root[data-sector="auto"] .carte{border-radius:7px}
+:root[data-sector="loisirs"] .carte{border-radius:15px}
+:root[data-sector="luxe"] .carte{border-radius:2px;box-shadow:none}
+:root[data-sector="luxe"] .carte__corps{padding:15px}
+:root[data-sector="services"] .carte{border-radius:12px}
+:root[data-sector="cafe"] .carte{border-radius:15px}
+:root[data-sector="general"] .carte{border-radius:13px}
+:root[data-sector="mode"] .heros,:root[data-sector="luxe"] .heros{background-image:linear-gradient(120deg,var(--c-carte2),var(--c-carte))}
+:root[data-sector="beaute"] .heros,:root[data-sector="maison"] .heros,:root[data-sector="jardin"] .heros{background-image:radial-gradient(90% 100% at 100% 0%,var(--c-lueur),transparent 65%),linear-gradient(150deg,var(--c-carte),var(--c-carte2))}
+:root[data-sector="tech"] .heros,:root[data-sector="auto"] .heros{background-image:linear-gradient(135deg,var(--c-carte2),var(--c-carte))}
+:root[data-sector="alimentation"] .heros,:root[data-sector="cafe"] .heros{background-image:radial-gradient(100% 120% at 0% 0%,var(--c-lueur),transparent 60%),linear-gradient(150deg,var(--c-carte2),var(--c-carte))}
+
+/* Envois devient une sous-rubrique de Commandes. */
+.g-commandes-sousnav{display:flex;gap:8px;align-items:center;padding:7px;margin:0 0 14px;border:1px solid var(--c-bordure);border-radius:14px;background:var(--c-carte);width:max-content;max-width:100%}
+.g-commandes-sousnav button{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:8px 12px;border:0;border-radius:10px;background:transparent;color:var(--c-doux);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.g-commandes-sousnav button[aria-pressed="true"]{background:var(--c-accent);color:var(--c-accent-texte)}
+.g-commandes-sousnav button span{font-size:10px;opacity:.85}
