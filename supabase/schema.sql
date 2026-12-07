@@ -20,7 +20,6 @@
 -- ============================================================
 
 create extension if not exists "pgcrypto";
-set search_path = public, extensions;
 
 -- ============================================================
 --  1. LES TABLES
@@ -67,7 +66,6 @@ create table if not exists public.commandes (
   client_nom      text not null default '',
   client_tel      text not null default '',
   telegram_id     text not null default '',          -- vient de initDataUnsafe, jamais deviné
-  canal_contact   text not null default '',            -- telegram | whatsapp | vide
   adresse         text not null default '',
   code_postal     text not null default '',
   ville           text not null default '',
@@ -94,16 +92,6 @@ create table if not exists public.commandes (
 create index if not exists commandes_date_idx   on public.commandes (cree_le desc);
 create index if not exists commandes_etape_idx  on public.commandes (etape);
 create index if not exists commandes_tel_idx    on public.commandes (client_tel);
-alter table public.commandes add column if not exists livreur_code text;
-alter table public.commandes add column if not exists canal_contact text not null default '';
-alter table public.commandes add column if not exists vehicule text not null default '';
-alter table public.commandes add column if not exists livreur_journal text not null default '';
-alter table public.commandes add column if not exists ordre_tournee integer not null default 0;
-create index if not exists commandes_livreur_idx on public.commandes (livreur_code, etape) where supprime_le is null;
-create sequence if not exists public.commandes_ref_seq start with 1042;
-select setval('public.commandes_ref_seq',
-  greatest(coalesce(max(substring(ref from 5)::bigint), 1041), 1041), true)
-from public.commandes where ref ~ '^C69-[0-9]+$';
 
 -- --- Les avis -----------------------------------------------
 create table if not exists public.avis (
@@ -275,14 +263,14 @@ create trigger tr_reglages_maj before update on public.reglages
 -- La référence est fabriquée côté serveur : le client ne
 -- choisit pas son numéro de commande.
 create or replace function public.fabriquer_ref()
-returns trigger language plpgsql security definer set search_path = public, extensions as $$
-declare n bigint;
+returns trigger language plpgsql as $$
+declare n integer;
 begin
   if new.ref is null or new.ref = '' then
-    n := nextval('public.commandes_ref_seq');
+    select count(*) + 1041 into n from public.commandes;
     new.ref := 'C69-' || lpad(n::text, 4, '0');
     while exists (select 1 from public.commandes where ref = new.ref) loop
-      n := nextval('public.commandes_ref_seq');
+      n := n + 1;
       new.ref := 'C69-' || lpad(n::text, 4, '0');
     end loop;
   end if;
@@ -295,8 +283,6 @@ end $$;
 drop trigger if exists tr_commandes_ref on public.commandes;
 create trigger tr_commandes_ref before insert on public.commandes
   for each row execute function public.fabriquer_ref();
-update public.commandes set suivi_jeton = encode(gen_random_bytes(12), 'hex')
- where coalesce(suivi_jeton,'') = '';
 
 -- ============================================================
 --  3. LA SÉCURITÉ (RLS)
@@ -323,8 +309,8 @@ create policy produits_lecture   on public.produits   for select using (actif = 
 drop policy if exists categories_lecture on public.categories;
 create policy categories_lecture on public.categories for select using (true);
 
-drop policy if exists reglages_lecture on public.reglages;
-revoke select on public.reglages from anon, authenticated;
+drop policy if exists reglages_lecture   on public.reglages;
+create policy reglages_lecture   on public.reglages   for select using (true);
 
 drop policy if exists avis_lecture       on public.avis;
 create policy avis_lecture       on public.avis       for select using (publie = true);
@@ -341,7 +327,7 @@ create policy avis_lecture       on public.avis       for select using (publie =
 -- ============================================================
 
 insert into public.gestion (id, mot_de_passe)
-values ('admin', crypt('corner69', gen_salt('bf', 12)))
+values ('admin', encode(digest('corner69' || 'corner69-sel', 'sha256'), 'hex'))
 on conflict (id) do nothing;
 
 create or replace function public.gestion_verifier(p_mot_de_passe text)
@@ -349,10 +335,7 @@ returns boolean language sql security definer set search_path = public, extensio
   select exists (
     select 1 from public.gestion
     where id = 'admin'
-      and case when mot_de_passe like '$2%'
-        then mot_de_passe = crypt(coalesce(p_mot_de_passe,''), mot_de_passe)
-        else mot_de_passe = encode(digest(coalesce(p_mot_de_passe,'') || 'corner69-sel', 'sha256'), 'hex')
-      end
+      and mot_de_passe = encode(digest(coalesce(p_mot_de_passe,'') || 'corner69-sel', 'sha256'), 'hex')
   );
 $$;
 
@@ -366,7 +349,7 @@ begin
     return jsonb_build_object('ok', false, 'erreur', 'Le nouveau mot de passe doit faire 6 caractères minimum.');
   end if;
   update public.gestion
-     set mot_de_passe = crypt(p_nouveau, gen_salt('bf', 12)),
+     set mot_de_passe = encode(digest(p_nouveau || 'corner69-sel', 'sha256'), 'hex'),
          maj_le = now()
    where id = 'admin';
   return jsonb_build_object('ok', true);
@@ -384,8 +367,7 @@ begin
   end if;
   select coalesce(jsonb_agg(x order by x.cree_le desc), '[]'::jsonb) into lignes from (
     select ref, etape, statut, client_nom, client_tel, adresse, code_postal, ville,
-           mode, creneau, articles, sous_total, frais, total, note, paiement, paye_etat,
-           canal_contact as contact, telegram_id as id_telegram, message_livreur, livreur_code, vehicule, ordre_tournee, cree_le, maj_le
+           mode, creneau, articles, sous_total, frais, total, note, cree_le, maj_le
       from public.commandes
      where supprime_le is null
        and (p_filtre = 'toutes'
@@ -439,21 +421,13 @@ begin
   if not found then
     return jsonb_build_object('ok', false, 'erreur', 'Commande introuvable.');
   end if;
-  if p_sens is null or p_sens not in (-1,1) then
-    return jsonb_build_object('ok', false, 'erreur', 'Avancez ou reculez d’une seule étape.');
-  end if;
-  if c.statut in ('annulee','archivee') then
-    return jsonb_build_object('ok', false, 'erreur', 'Une commande annulée ou archivée ne peut plus avancer.');
-  end if;
   ancien := c.etape;
   if c.mode = 'envoi' and greatest(0, least(4, c.etape + p_sens)) >= 2 and c.paye_etat <> 'recu' then
-    return jsonb_build_object('ok', false, 'erreur', 'L’envoi est bloqué tant que le paiement n’est pas confirmé.');
+    return jsonb_build_object('ok', false, 'erreur', 'Paiement non confirmé : le colis ne peut pas passer à l’étape expédition.');
   end if;
   update public.commandes
      set etape = greatest(0, least(4, c.etape + p_sens)),
-         statut = case when greatest(0, least(4, c.etape + p_sens)) = 4 then 'livree' else 'en_cours' end,
-         paye_etat = case when greatest(0, least(4, c.etape + p_sens)) = 4 and c.paiement = 'especes' then 'recu' else paye_etat end,
-         paye_recu_le = case when greatest(0, least(4, c.etape + p_sens)) = 4 and c.paiement = 'especes' then coalesce(paye_recu_le, now()) else paye_recu_le end
+         statut = case when greatest(0, least(4, c.etape + p_sens)) = 4 then 'livree' else 'en_cours' end
    where ref = p_ref
    returning * into c;
   if c.etape = 4 then perform public.gagner_parrainage(c.ref); end if;
@@ -469,23 +443,15 @@ begin
   if not public.gestion_verifier(p_mot_de_passe) then
     return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
   end if;
-  select * into c from public.commandes where ref = p_ref and supprime_le is null;
+  select etape into ancien from public.commandes where ref = p_ref and supprime_le is null;
   if not found then return jsonb_build_object('ok', false, 'erreur', 'Commande introuvable.'); end if;
-  if c.statut in ('annulee','archivee') then
-    return jsonb_build_object('ok', false, 'erreur', 'Une commande annulée ou archivée ne peut plus avancer.');
-  end if;
-  ancien := c.etape;
-  if p_etape is null or p_etape < 0 or p_etape > 4 or abs(p_etape - ancien) > 1 then
-    return jsonb_build_object('ok', false, 'erreur', 'Avancez ou reculez d’une seule étape.');
-  end if;
-  if c.mode = 'envoi' and p_etape >= 2 and c.paye_etat <> 'recu' then
-    return jsonb_build_object('ok', false, 'erreur', 'L’envoi est bloqué tant que le paiement n’est pas confirmé.');
+  if exists (select 1 from public.commandes x where x.ref = p_ref and x.mode = 'envoi'
+      and greatest(0, least(4, p_etape)) >= 2 and x.paye_etat <> 'recu') then
+    return jsonb_build_object('ok', false, 'erreur', 'Paiement non confirmé : le colis ne peut pas passer à l’étape expédition.');
   end if;
   update public.commandes
      set etape = greatest(0, least(4, p_etape)),
-         statut = case when greatest(0, least(4, p_etape)) = 4 then 'livree' else 'en_cours' end,
-         paye_etat = case when greatest(0, least(4, p_etape)) = 4 and paiement = 'especes' then 'recu' else paye_etat end,
-         paye_recu_le = case when greatest(0, least(4, p_etape)) = 4 and paiement = 'especes' then coalesce(paye_recu_le, now()) else paye_recu_le end
+         statut = case when greatest(0, least(4, p_etape)) = 4 then 'livree' else 'en_cours' end
    where ref = p_ref and supprime_le is null
    returning * into c;
   if not found then
@@ -500,25 +466,14 @@ end $$;
 create or replace function public.gestion_statut(
   p_mot_de_passe text, p_ref text, p_statut text
 ) returns jsonb language plpgsql security definer set search_path = public as $$
-declare c public.commandes%rowtype;
 begin
   if not public.gestion_verifier(p_mot_de_passe) then
     return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
   end if;
-  if p_statut is null or p_statut not in ('en_cours','livree','annulee','archivee') then
+  if p_statut not in ('en_cours','livree','annulee','archivee') then
     return jsonb_build_object('ok', false, 'erreur', 'Statut inconnu.');
   end if;
-  select * into c from public.commandes where ref = p_ref and supprime_le is null;
-  if not found then return jsonb_build_object('ok', false, 'erreur', 'Commande introuvable.'); end if;
-  if p_statut = 'livree' and c.mode = 'envoi' and c.paye_etat <> 'recu' then
-    return jsonb_build_object('ok', false, 'erreur', 'L’envoi est bloqué tant que le paiement n’est pas confirmé.');
-  end if;
-  update public.commandes set
-    statut = p_statut,
-    etape = case when p_statut = 'livree' then 4 else etape end,
-    paye_etat = case when p_statut = 'livree' and paiement = 'especes' then 'recu' else paye_etat end,
-    paye_recu_le = case when p_statut = 'livree' and paiement = 'especes' then coalesce(paye_recu_le, now()) else paye_recu_le end
-  where ref = p_ref and supprime_le is null;
+  update public.commandes set statut = p_statut where ref = p_ref and supprime_le is null;
   return jsonb_build_object('ok', true, 'ref', p_ref, 'statut', p_statut);
 end $$;
 
@@ -663,7 +618,6 @@ $$;
 -- Création d'une commande. Le total est RECALCULÉ ici à partir
 -- du catalogue : si un client trafique le prix dans le WebView,
 -- la commande est enregistrée avec le vrai prix.
-drop function if exists public.creer_commande(jsonb,text,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text);
 create or replace function public.creer_commande(
   p_articles    jsonb,
   p_client_nom  text,
@@ -679,20 +633,19 @@ create or replace function public.creer_commande(
   p_total       numeric default 0,
   p_telegram    text default '',
   p_paiement    text default 'especes',
-  p_code_parrain text default '',
-  p_canal_contact text default ''
+  p_code_parrain text default ''
 ) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   c public.commandes%rowtype;
   ligne jsonb; art jsonb;
   prod public.produits%rowtype;
-  opt jsonb; opt_id text; prix numeric; qte integer;
+  opt jsonb; prix numeric; qte integer;
   sous numeric := 0; nb integer := 0;
   propre jsonb := '[]'::jsonb;
   fr numeric; seuil numeric; minimum numeric; mode_fr text;
   reg jsonb; pcode text; ctrl jsonb; remise_filleul numeric := 0;
   parr public.parrains%rowtype; remise_parrain numeric := 0;
-  declare_modes jsonb; paiement_choisi text;
+  declare_modes jsonb;
 begin
   -- --- validation des entrées ---------------------------------
   if length(trim(coalesce(p_client_nom,''))) < 2 then
@@ -708,18 +661,6 @@ begin
     return jsonb_build_object('ok', false,
       'erreur', 'Ce mode de commande n''est pas ouvert pour le moment.');
   end if;
-  select coalesce(paiement, '{}'::jsonb) into reg from public.reglages where id = 'boutique';
-  paiement_choisi := coalesce(nullif(p_paiement,''), 'especes');
-  if coalesce(p_mode,'livraison') in ('meetup','livraison') then
-    if paiement_choisi <> 'especes' or not coalesce((reg->>'especes')::boolean, true) then
-      return jsonb_build_object('ok', false, 'erreur', 'Ce moyen de paiement n''est pas disponible pour ce mode.');
-    end if;
-  elsif coalesce(p_mode,'livraison') = 'envoi' then
-    if paiement_choisi not in ('crypto','pcs','virement')
-       or not coalesce((reg->>paiement_choisi)::boolean, false) then
-      return jsonb_build_object('ok', false, 'erreur', 'Ce moyen de paiement est désactivé pour les envois.');
-    end if;
-  end if;
   if length(regexp_replace(coalesce(p_client_tel,''), '\D', '', 'g')) < 9 then
     return jsonb_build_object('ok', false, 'erreur', 'Téléphone invalide.');
   end if;
@@ -733,14 +674,11 @@ begin
   if coalesce(p_mode,'livraison') = 'meetup' then
     p_adresse := coalesce(nullif(trim(coalesce(p_adresse,'')),''), 'Retrait sur place');
   end if;
-  if p_articles is null or jsonb_typeof(p_articles) <> 'array' then
-    return jsonb_build_object('ok', false, 'erreur', 'Panier invalide.');
-  end if;
-  if jsonb_array_length(p_articles) = 0 then
+  if p_articles is null or jsonb_typeof(p_articles) <> 'array' or jsonb_array_length(p_articles) = 0 then
     return jsonb_build_object('ok', false, 'erreur', 'Panier vide.');
   end if;
   if jsonb_array_length(p_articles) > 50 then
-    return jsonb_build_object('ok', false, 'erreur', 'Trop d''articles.');
+    return jsonb_build_object('ok', false, 'erreur', 'Trop d\'articles.');
   end if;
 
   -- --- recalcul du panier sur le vrai catalogue ---------------
@@ -754,41 +692,27 @@ begin
       return jsonb_build_object('ok', false, 'erreur', prod.nom || ' est épuisé.');
     end if;
 
-    if nullif(art->>'qte','') is not null and art->>'qte' !~ '^[0-9]{1,4}$' then
-      return jsonb_build_object('ok', false, 'erreur', 'Quantité invalide pour ' || prod.nom || '.');
-    end if;
-    qte := greatest(1, least(99, coalesce(nullif(art->>'qte','')::integer, 1)));
+    qte := greatest(1, least(99, coalesce((art->>'qte')::integer, 1)));
     prix := coalesce(prod.promo, prod.prix);
-    opt := null;
-    opt_id := coalesce(nullif(art->>'option_id',''), nullif(art->>'option',''));
 
-    -- L'ID d'option est vérifié côté serveur. Pour compatibilité,
-    -- les anciens clients peuvent encore transmettre son libellé.
-    if jsonb_typeof(prod.options) = 'array' and jsonb_array_length(prod.options) > 0 then
-      if opt_id is null then
-        select o.value into opt from jsonb_array_elements(prod.options) as o(value) limit 1;
-      else
-        select o.value into opt from jsonb_array_elements(prod.options) as o(value)
-         where o.value->>'id' = opt_id
-            or (nullif(art->>'option_id','') is null and o.value->>'nom' = opt_id)
-         limit 1;
-      end if;
+    -- une option choisie doit exister réellement dans le produit
+    if art ? 'option' and coalesce(art->>'option','') <> '' then
+      select o into opt from jsonb_array_elements(coalesce(prod.options,'[]'::jsonb)) o
+        where o->>'id' = art->>'option' limit 1;
       if opt is null then
         return jsonb_build_object('ok', false, 'erreur', 'Option inconnue pour ' || prod.nom || '.');
       end if;
-      opt_id := opt->>'id';
-      prix := coalesce(nullif(opt->>'prix','')::numeric, prix);
-    elsif opt_id is not null then
-      return jsonb_build_object('ok', false, 'erreur', 'Ce produit ne propose pas cette option.');
+      prix := coalesce((opt->>'prix')::numeric, prix);
     end if;
 
     sous := sous + (prix * qte);
     nb   := nb + qte;
     propre := propre || jsonb_build_array(jsonb_build_object(
-      'id', prod.id, 'nom', prod.nom, 'option_id', coalesce(opt_id,''),
+      'id', prod.id, 'nom', prod.nom,
       'option', coalesce(opt->>'nom', prod.format),
       'prix', prix, 'qte', qte
     ));
+    opt := null;
   end loop;
 
   if nb = 0 then
@@ -831,21 +755,32 @@ begin
   if mode_fr <> 0 and sous >= seuil then mode_fr := 0; end if;
 
   insert into public.commandes (
-    client_nom, client_tel, telegram_id, canal_contact, adresse, code_postal, ville,
+    client_nom, client_tel, telegram_id, adresse, code_postal, ville,
     mode, creneau, articles, sous_total, frais, total, note, etape,
     paiement, paye_etat
   ) values (
     trim(p_client_nom), trim(p_client_tel), coalesce(p_telegram,''),
-    case when p_canal_contact in ('telegram','whatsapp') then p_canal_contact else '' end,
     trim(p_adresse), coalesce(p_code_postal,''), coalesce(p_ville,''),
     coalesce(p_mode, 'livraison'),
     coalesce(p_creneau,''), propre, sous, mode_fr, sous + mode_fr,
     left(coalesce(p_note,''), 500), 0,
     -- le moyen de paiement est validé : un moyen inconnu retombe
     -- sur « especes », et un envoi ne peut pas naître en espèces
-    paiement_choisi,
+    case
+      when p_paiement in ('especes','crypto','pcs','virement') then p_paiement
+      else 'especes'
+    end,
     'attendu'
   ) returning * into c;
+
+  -- Un envoi ne se règle pas en espèces à la livraison, et une
+  -- livraison ne se règle pas en crypto ou par coupon : on remet
+  -- le couple dans les clous côté serveur.
+  if c.mode = 'envoi' and c.paiement = 'especes' then
+    update public.commandes set paiement = 'crypto' where id = c.id returning * into c;
+  elsif c.mode in ('livraison','meetup') and c.paiement <> 'especes' then
+    update public.commandes set paiement = 'especes' where id = c.id returning * into c;
+  end if;
 
   -- --- tracer le parrainage -----------------------------------
   if pcode <> '' and (ctrl->>'ok')::boolean then
@@ -892,11 +827,10 @@ begin
   );
 end $$;
 
--- Suivi par référence ET jeton secret : connaître la référence seule
--- ne doit jamais suffire pour lire les données d'une commande.
-drop function if exists public.suivre_commande(text,text);
+-- Suivi par référence. On exige un contact qui correspond à
+-- la commande : connaître une référence ne suffit pas.
 create or replace function public.suivre_commande(
-  p_ref text, p_jeton text
+  p_ref text, p_contact text default ''
 ) returns jsonb language plpgsql security definer set search_path = public as $$
 declare c public.commandes%rowtype; m public.reglages%rowtype;
 begin
@@ -905,16 +839,20 @@ begin
   if not found then
     return jsonb_build_object('ok', false, 'erreur', 'Commande introuvable.');
   end if;
-  if coalesce(trim(p_jeton),'') = '' or c.suivi_jeton <> trim(p_jeton) then
-    return jsonb_build_object('ok', false, 'erreur', 'Référence ou jeton de suivi invalide.');
+  -- Le contact est obligatoire : une référence seule ne doit jamais
+  -- révéler les coordonnées, articles ou informations d'une commande.
+  if length(regexp_replace(coalesce(p_contact,''), '\D', '', 'g')) < 9 then
+    return jsonb_build_object('ok', false, 'erreur', 'Renseignez le téléphone utilisé lors de la commande.');
+  end if;
+  if regexp_replace(c.client_tel, '\D', '', 'g')
+     <> regexp_replace(p_contact, '\D', '', 'g') then
+    return jsonb_build_object('ok', false, 'erreur', 'Ce téléphone ne correspond pas à la commande.');
   end if;
   select * into m from public.reglages where id = 'boutique';
   return jsonb_build_object(
     'ok', true, 'ref', c.ref, 'etape', c.etape, 'statut', c.statut,
     'articles', c.articles, 'sous_total', c.sous_total, 'frais', c.frais, 'total', c.total,
-    'paiement', c.paiement, 'paye_etat', c.paye_etat,
     'adresse', c.adresse, 'ville', c.ville, 'mode', c.mode,
-    'contact', c.canal_contact,
     'etapes', coalesce(m.etapes, '[]'::jsonb),
     'cree_le', c.cree_le, 'maj_le', c.maj_le
   );
@@ -925,8 +863,8 @@ end $$;
 create or replace function public.completer_commande(
   p_ref text, p_jeton text, p_complement jsonb default '[]'::jsonb
 ) returns jsonb language plpgsql security definer set search_path = public as $$
-declare c public.commandes%rowtype; art jsonb; prod public.produits%rowtype; opt jsonb; opt_id text;
-        prix numeric; qte integer; sous numeric; reg_livraison jsonb; seuil numeric; frais_nouveau numeric;
+declare c public.commandes%rowtype; art jsonb; prod public.produits%rowtype;
+        prix numeric; qte integer; sous numeric;
 begin
   select * into c from public.commandes
    where ref = upper(trim(p_ref)) and suivi_jeton = trim(p_jeton) and supprime_le is null;
@@ -934,56 +872,24 @@ begin
     return jsonb_build_object('ok', false, 'erreur', 'Référence ou jeton invalide.');
   end if;
   if c.etape >= 2 then
-    return jsonb_build_object('ok', false, 'erreur', 'La commande est déjà en tournée, impossible d''ajouter.');
+    return jsonb_build_object('ok', false, 'erreur', 'La commande est déjà en tournée, impossible d\'ajouter.');
   end if;
-  if c.paye_etat = 'recu' then
-    return jsonb_build_object('ok', false, 'erreur', 'Le paiement est déjà confirmé ; contactez la boutique pour modifier la commande.');
-  end if;
-  if p_complement is null or jsonb_typeof(p_complement) <> 'array' then
-    return jsonb_build_object('ok', false, 'erreur', 'Liste d’articles invalide.');
-  end if;
-  if jsonb_array_length(p_complement) = 0 then
+  if p_complement is null or jsonb_typeof(p_complement) <> 'array' or jsonb_array_length(p_complement) = 0 then
     return jsonb_build_object('ok', false, 'erreur', 'Rien à ajouter.');
   end if;
   sous := c.sous_total;
   for art in select * from jsonb_array_elements(p_complement) loop
     select * into prod from public.produits where id = art->>'id' and actif = true and stock <> 'rupture';
-    if not found then
-      return jsonb_build_object('ok', false, 'erreur', 'Produit indisponible : ' || coalesce(art->>'id','?'));
+    if found then
+      qte  := greatest(1, least(99, coalesce((art->>'qte')::integer, 1)));
+      prix := coalesce(prod.promo, prod.prix);
+      sous := sous + prix * qte;
+      c.articles := c.articles || jsonb_build_array(jsonb_build_object(
+        'id', prod.id, 'nom', prod.nom, 'option', prod.format, 'prix', prix, 'qte', qte));
     end if;
-    if nullif(art->>'qte','') is not null and art->>'qte' !~ '^[0-9]{1,4}$' then
-      return jsonb_build_object('ok', false, 'erreur', 'Quantité invalide pour ' || prod.nom || '.');
-    end if;
-    qte := greatest(1, least(99, coalesce(nullif(art->>'qte','')::integer, 1)));
-    prix := coalesce(prod.promo, prod.prix);
-    opt := null;
-    opt_id := coalesce(nullif(art->>'option_id',''), nullif(art->>'option',''));
-    if jsonb_typeof(prod.options) = 'array' and jsonb_array_length(prod.options) > 0 then
-      if opt_id is null then
-        select o.value into opt from jsonb_array_elements(prod.options) as o(value) limit 1;
-      else
-        select o.value into opt from jsonb_array_elements(prod.options) as o(value)
-         where o.value->>'id' = opt_id
-            or (nullif(art->>'option_id','') is null and o.value->>'nom' = opt_id)
-         limit 1;
-      end if;
-      if opt is null then return jsonb_build_object('ok', false, 'erreur', 'Option inconnue pour ' || prod.nom || '.'); end if;
-      opt_id := opt->>'id';
-      prix := coalesce(nullif(opt->>'prix','')::numeric, prix);
-    elsif opt_id is not null then
-      return jsonb_build_object('ok', false, 'erreur', 'Ce produit ne propose pas cette option.');
-    end if;
-    sous := sous + prix * qte;
-    c.articles := c.articles || jsonb_build_array(jsonb_build_object(
-      'id', prod.id, 'nom', prod.nom, 'option_id', coalesce(opt_id,''),
-      'option', coalesce(opt->>'nom', prod.format), 'prix', prix, 'qte', qte));
   end loop;
-  select livraison into reg_livraison from public.reglages where id = 'boutique';
-  seuil := coalesce((reg_livraison->>'gratuiteAPartirDe')::numeric, 45);
-  frais_nouveau := case when c.mode = 'meetup' or sous >= seuil then 0
-                        else coalesce((reg_livraison->>'frais')::numeric, c.frais) end;
   update public.commandes
-     set articles = c.articles, sous_total = sous, frais = frais_nouveau, total = sous + frais_nouveau
+     set articles = c.articles, sous_total = sous, total = sous + frais
    where id = c.id
    returning * into c;
   return jsonb_build_object('ok', true, 'ref', c.ref, 'total', c.total, 'articles', c.articles);
@@ -1202,38 +1108,10 @@ end $$;
 
 -- --- Les modes, lus publiquement par la boutique ------------
 create or replace function public.reglages_lire()
-returns jsonb language plpgsql security definer set search_path = public as $$
-declare r public.reglages%rowtype; canaux_publics jsonb;
-begin
-  select * into r from public.reglages where id = 'boutique';
-  if not found then return '{}'::jsonb; end if;
-  -- Les coordonnées de notification du commerçant ne sont jamais
-  -- renvoyées au navigateur public. On expose uniquement l'existence
-  -- des canaux de contact et les coordonnées explicitement publiques.
-  select coalesce(jsonb_agg(
-    case when c->>'famille' = 'notif' and c->>'cle' = 'whatsapp' then c
-         when c->>'famille' = 'notif' then
-           (c - 'valeur') || jsonb_build_object('valeur',
-             case when coalesce((c->>'actif')::boolean,false) and length(coalesce(c->>'valeur','')) > 0
-                  then 'configured' else '' end)
-         else c end
-  ), '[]'::jsonb) into canaux_publics
-  from jsonb_array_elements(case when jsonb_typeof(r.contact) = 'array' then r.contact else '[]'::jsonb end) as x(c);
-  return jsonb_build_object(
-    'nom', r.nom, 'slogan', r.slogan, 'baseline', r.baseline, 'accroche', r.accroche,
-    'theme', r.theme, 'mini_app', r.mini_app, 'zone', r.zone,
-    'accueil', coalesce(r.accueil, '{}'::jsonb),
-    'livraison', coalesce(r.livraison, '{}'::jsonb),
-    'etapes', coalesce(r.etapes, '[]'::jsonb),
-    'infos', coalesce(r.infos, '{}'::jsonb),
-    'contact', canaux_publics,
-    'paiement', coalesce(r.paiement, '{}'::jsonb),
-    'modes', coalesce(r.modes, '{}'::jsonb),
-    'modes_publics', public.modes_service(),
-    'parrainage', coalesce(r.parrainage, '{}'::jsonb),
-    'reglement', coalesce(r.reglement, '{}'::jsonb)
-  );
-end $$;
+returns jsonb language sql security definer set search_path = public as $$
+  select (to_jsonb(r) - 'maj_le') || jsonb_build_object('modes_publics', public.modes_service())
+    from public.reglages r where id = 'boutique';
+$$;
 
 -- ============================================================
 --  3 bis. LE PARRAINAGE
@@ -1635,123 +1513,6 @@ begin
   return jsonb_build_object('ok', true, 'ref', c.ref, 'codes', c.codes_pcs);
 end $$;
 
--- Gestion sécurisée des livreurs : les codes ne sont jamais lus directement via REST.
-create or replace function public.gestion_livreurs(p_mot_de_passe text)
-returns jsonb language plpgsql security definer set search_path = public as $$
-declare l jsonb;
-begin
-  if not public.gestion_verifier(p_mot_de_passe) then
-    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
-  end if;
-  select coalesce(jsonb_agg(jsonb_build_object('code',code,'nom',nom,'actif',actif) order by nom), '[]'::jsonb)
-    into l from public.livreurs;
-  return jsonb_build_object('ok', true, 'livreurs', l);
-end $$;
-
-create or replace function public.gestion_livreur_ecrire(
-  p_mot_de_passe text, p_code text, p_nom text, p_actif boolean default true
-) returns jsonb language plpgsql security definer set search_path = public as $$
-declare code_net text; nom_net text;
-begin
-  if not public.gestion_verifier(p_mot_de_passe) then
-    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
-  end if;
-  code_net := regexp_replace(coalesce(p_code,''), '\D', '', 'g');
-  nom_net := left(trim(coalesce(p_nom,'')), 80);
-  if length(code_net) < 8 or length(code_net) > 10 or length(nom_net) < 2 then
-    return jsonb_build_object('ok', false, 'erreur', 'Nom ou code livreur invalide (code de 8 à 10 chiffres).');
-  end if;
-  insert into public.livreurs(code,nom,actif) values(code_net,nom_net,coalesce(p_actif,true))
-  on conflict(code) do update set nom=excluded.nom, actif=excluded.actif;
-  return jsonb_build_object('ok', true, 'code', code_net, 'nom', nom_net, 'actif', coalesce(p_actif,true));
-end $$;
-
-create or replace function public.gestion_livreur_supprimer(p_mot_de_passe text, p_code text)
-returns jsonb language plpgsql security definer set search_path = public as $$
-begin
-  if not public.gestion_verifier(p_mot_de_passe) then
-    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
-  end if;
-  update public.commandes set livreur_code = null where livreur_code = trim(coalesce(p_code,'')) and supprime_le is null;
-  delete from public.livreurs where code = trim(coalesce(p_code,''));
-  if not found then return jsonb_build_object('ok', false, 'erreur', 'Livreur introuvable.'); end if;
-  return jsonb_build_object('ok', true);
-end $$;
-
-create or replace function public.gestion_commande_details(
-  p_mot_de_passe text, p_ref text, p_vehicule text default null, p_message text default null
-) returns jsonb language plpgsql security definer set search_path = public as $$
-declare c public.commandes%rowtype;
-begin
-  if not public.gestion_verifier(p_mot_de_passe) then
-    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
-  end if;
-  update public.commandes set
-    vehicule = case when p_vehicule is null then vehicule else left(trim(p_vehicule), 80) end,
-    message_livreur = case when p_message is null then message_livreur else left(p_message, 400) end
-  where ref = upper(trim(p_ref)) and supprime_le is null and mode = 'livraison'
-  returning * into c;
-  if not found then return jsonb_build_object('ok', false, 'erreur', 'Commande de livraison introuvable.'); end if;
-  return jsonb_build_object('ok', true, 'ref', c.ref, 'vehicule', c.vehicule, 'message_livreur', c.message_livreur);
-end $$;
-
--- Affectation serveur d'une livraison à un livreur actif.
-create or replace function public.gestion_assigner_livreur(
-  p_mot_de_passe text, p_ref text, p_code text default ''
-) returns jsonb language plpgsql security definer set search_path = public as $$
-declare c public.commandes%rowtype; l public.livreurs%rowtype; code_net text;
-begin
-  if not public.gestion_verifier(p_mot_de_passe) then
-    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
-  end if;
-  code_net := nullif(trim(coalesce(p_code,'')), '');
-  if code_net is not null then
-    select * into l from public.livreurs where code = code_net and actif = true;
-    if not found then return jsonb_build_object('ok', false, 'erreur', 'Livreur inconnu ou désactivé.'); end if;
-  end if;
-  update public.commandes set
-    livreur_code = code_net,
-    ordre_tournee = case when code_net is null then 0 else
-      coalesce((select max(x.ordre_tournee) + 1 from public.commandes x
-                where x.livreur_code = code_net and x.supprime_le is null and x.ref <> upper(trim(p_ref))), 1)
-    end
-   where ref = upper(trim(p_ref)) and supprime_le is null and mode = 'livraison'
-     and statut not in ('annulee','archivee')
-   returning * into c;
-  if not found then return jsonb_build_object('ok', false, 'erreur', 'Commande de livraison introuvable.'); end if;
-  return jsonb_build_object('ok', true, 'ref', c.ref, 'livreur_code', coalesce(c.livreur_code,''), 'ordre_tournee', c.ordre_tournee);
-end $$;
-
-create or replace function public.gestion_ordonner_livreur(
-  p_mot_de_passe text, p_ref text, p_sens integer
-) returns jsonb language plpgsql security definer set search_path = public as $$
-declare cible public.commandes%rowtype; voisin public.commandes%rowtype;
-begin
-  if not public.gestion_verifier(p_mot_de_passe) then
-    return jsonb_build_object('ok', false, 'erreur', 'Mot de passe incorrect.');
-  end if;
-  if p_sens is null or p_sens not in (-1,1) then return jsonb_build_object('ok', false, 'erreur', 'Déplacement invalide.'); end if;
-  select * into cible from public.commandes where ref = upper(trim(p_ref)) and supprime_le is null;
-  if not found or cible.mode <> 'livraison' or cible.livreur_code is null then
-    return jsonb_build_object('ok', false, 'erreur', 'Cette commande n''est pas affectée à un livreur.');
-  end if;
-  if p_sens < 0 then
-    select * into voisin from public.commandes where livreur_code = cible.livreur_code
-      and supprime_le is null and mode = 'livraison' and etape < 4
-      and statut not in ('annulee','archivee')
-      and ordre_tournee < cible.ordre_tournee order by ordre_tournee desc limit 1;
-  else
-    select * into voisin from public.commandes where livreur_code = cible.livreur_code
-      and supprime_le is null and mode = 'livraison' and etape < 4
-      and statut not in ('annulee','archivee')
-      and ordre_tournee > cible.ordre_tournee order by ordre_tournee asc limit 1;
-  end if;
-  if not found then return jsonb_build_object('ok', true, 'deplace', false); end if;
-  update public.commandes set ordre_tournee = voisin.ordre_tournee where id = cible.id;
-  update public.commandes set ordre_tournee = cible.ordre_tournee where id = voisin.id;
-  return jsonb_build_object('ok', true, 'deplace', true);
-end $$;
-
 -- ============================================================
 --  5 bis. LES FONCTIONS LIVREUR
 --  Un code court, indépendant du mot de passe de gestion. Le
@@ -1779,16 +1540,14 @@ begin
   if not found then
     return jsonb_build_object('ok', false, 'erreur', 'Code livreur refusé.');
   end if;
-  select coalesce(jsonb_agg(x order by x.ordre_tournee asc, x.cree_le asc), '[]'::jsonb) into lignes from (
+  select coalesce(jsonb_agg(x order by x.cree_le asc), '[]'::jsonb) into lignes from (
     select ref, etape, statut, client_nom, client_tel, adresse, code_postal, ville,
-           creneau, note, total, articles, message_livreur, vehicule, ordre_tournee, cree_le
+           creneau, note, total, articles, cree_le
       from public.commandes
      where supprime_le is null
        and mode = 'livraison'
-       and livreur_code = l.code
-       and statut not in ('annulee','archivee')
+       and statut <> 'annulee'
        and (etape < 4 or (etape = 4 and cree_le > now() - interval '1 day'))
-     order by ordre_tournee asc, cree_le asc
   ) x;
   return jsonb_build_object('ok', true, 'livreur', l.nom, 'commandes', lignes);
 end $$;
@@ -1805,18 +1564,12 @@ begin
   if not found then
     return jsonb_build_object('ok', false, 'erreur', 'Code livreur refusé.');
   end if;
-  if p_etape is null or p_etape not in (3, 4) then
+  if p_etape not in (3, 4) then
     return jsonb_build_object('ok', false, 'erreur', 'Le livreur ne peut marquer que « parti » ou « livrée ».');
   end if;
   select * into c from public.commandes where ref = upper(trim(p_ref)) and supprime_le is null;
   if not found then
     return jsonb_build_object('ok', false, 'erreur', 'Commande introuvable.');
-  end if;
-  if c.mode <> 'livraison' or c.livreur_code is distinct from l.code then
-    return jsonb_build_object('ok', false, 'erreur', 'Cette commande ne vous est pas attribuée.');
-  end if;
-  if c.statut in ('annulee','archivee') then
-    return jsonb_build_object('ok', false, 'erreur', 'Cette commande est annulée ou archivée.');
   end if;
   if c.etape >= 4 then
     return jsonb_build_object('ok', false, 'erreur', 'Cette commande est déjà livrée.');
@@ -1829,9 +1582,7 @@ begin
   update public.commandes
      set etape  = p_etape,
          statut = case when p_etape = 4 then 'livree' else 'en_cours' end,
-         paye_etat = case when p_etape = 4 and paiement = 'especes' then 'recu' else paye_etat end,
-         paye_recu_le = case when p_etape = 4 and paiement = 'especes' then coalesce(paye_recu_le, now()) else paye_recu_le end,
-         livreur_journal = coalesce(livreur_journal,'') || '[' || to_char(now(),'HH24:MI') || '] ' || l.nom || ' : ' ||
+         message_livreur = coalesce(message_livreur,'') || '[' || to_char(now(),'HH24:MI') || '] ' || l.nom || ' : ' ||
                            case when p_etape = 4 then 'livrée' else 'en route' end || E'\n'
    where id = c.id
    returning * into c;
@@ -1853,18 +1604,17 @@ values (
   'Lorient, Lanester, Ploemeur, Larmor-Plage',
   '{"frais":3.5,"gratuiteAPartirDe":45,"minimum":15,"mode":"livraison","creneaux":["12h–14h","18h–20h30"]}'::jsonb,
   '[{"cle":"recue","label":"Commande reçue","emoji":"🧾","texte":"Nous avons bien reçu votre commande."},
-    {"cle":"preparee","label":"En préparation","emoji":"📦","texte":"Votre commande est en cours de préparation."},
-    {"cle":"prete","label":"Prête / en tournée","emoji":"🛵","texte":"Votre commande a quitté la boutique."},
+    {"cle":"preparee","label":"Commande en préparation","emoji":"📦","texte":"Votre commande est validée par la boutique et en cours de préparation."},
+    {"cle":"prete","label":"Prête / en tournée","emoji":"🛵","texte":"Votre commande est prête pour la remise ou la suite de son acheminement."},
     {"cle":"route","label":"En route vers vous","emoji":"🎯","texte":"Le livreur arrive dans quelques minutes."},
     {"cle":"livree","label":"Livrée","emoji":"✅","texte":"Commande livrée. Merci et à bientôt !"}]'::jsonb,
   '{"horaires":"Lun–Sam 8h–19h · Dim 9h–13h","retrait":"Retrait boutique : 12 rue du Port, Lorient","paiement":"Paiement à la remise ou au retrait.","retour":"14 jours pour changer d''avis, produit non ouvert."}'::jsonb
 ) on conflict (id) do nothing;
 
--- Aucun code livreur public par défaut : le commerçant crée ses
--- accès depuis l'espace Gestion après installation.
-
-update public.commandes set livreur_code = null where livreur_code = '1234';
-delete from public.livreurs where code = '1234' and nom = 'Livreur';
+-- Un livreur de départ. CHANGEZ CE CODE : il ouvre la tournée
+-- à quiconque le connaît.
+insert into public.livreurs (code, nom) values ('1234', 'Livreur')
+on conflict (code) do nothing;
 
 insert into public.categories (id, nom, emoji, position) values
   ('cafes-grains','Cafés en grains','☕',1),
