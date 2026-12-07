@@ -2,7 +2,7 @@
 //  CORNER69 — Edge Function « notify »
 //  Reçoit deux types d'événements et poste sur Telegram :
 //    - nouvelle_commande : la boutique est prévenue
-//    - etape             : le client est prévenu
+//    - etape             : le salon de la boutique est prévenu
 //
 //  DÉPLOIEMENT
 //    supabase functions deploy notify --no-verify-jwt
@@ -154,6 +154,13 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Le canal Telegram doit être activé dans Réglages ET disposer
+  // des secrets côté Supabase. Le salon cible reste dans TELEGRAM_CHAT.
+  const canauxConfigures = await canauxActifs();
+  if (!canauxConfigures.some((c: any) => c.type === "telegram")) {
+    return new Response(JSON.stringify({ ok: true, ignore: true, raison: "telegram_desactive" }), { status: 200 });
+  }
+
   // Un webhook Supabase enveloppe la ligne dans { type, record, old_record }.
   const type = corps.type ?? corps.event ?? "nouvelle_commande";
   const ligne = corps.record ?? corps;
@@ -168,7 +175,7 @@ Deno.serve(async (req: Request) => {
       `📞 ${echapper(ligne.client_tel)}\n` +
       `📍 ${echapper(ligne.adresse)}` +
       (ligne.ville ? `, ${echapper(ligne.code_postal)} ${echapper(ligne.ville)}` : "") +
-      `\n🚚 ${ligne.mode === "retrait" ? "Retrait boutique" : "Livraison"}` +
+      `\n🚚 ${ligne.mode === "meetup" ? "Retrait / meet-up" : (ligne.mode === "envoi" ? "Envoi de colis" : "Livraison")}` +
       (ligne.creneau ? ` · ${echapper(ligne.creneau)}` : "") +
       `\n\n${lignes(ligne.articles)}\n\n` +
       `💶 <b>${euros(ligne.total)}</b> (port ${euros(ligne.frais)})\n` +
@@ -186,11 +193,10 @@ Deno.serve(async (req: Request) => {
       `${e.emoji} <b>${e.label}</b>\n` +
       `Commande <code>${echapper(ligne.ref)}</code>\n\n` +
       `Étape ${apres + 1}/5. Merci de votre confiance !`;
-    // Si le client a un identifiant Telegram, on lui écrit
-    // directement ; sinon, l'information reste côté boutique.
-    if (ligne.telegram_id) {
-      await envoyer(texte, String(ligne.telegram_id)).catch(() => {});
-    }
+    // Ne jamais envoyer de message privé à un identifiant transmis
+    // par le navigateur sans vérification cryptographique de initData.
+    // Le suivi client reste consultable dans la boutique ; le salon
+    // commerçant reçoit les changements d'étape ci-dessous.
   } else {
     return new Response(JSON.stringify({ ok: true, ignore: true, type }), { status: 200 });
   }
@@ -203,8 +209,7 @@ Deno.serve(async (req: Request) => {
     }
     // On consigne les autres canaux allumés : ils sont enregistrés
     // et prêts, mais l'envoi réel dépend d'un compte opérateur.
-    const canaux = await canauxActifs();
-    const autres = (canaux as any[]).filter((c) => c.type !== "telegram");
+    const autres = (canauxConfigures as any[]).filter((c) => c.type !== "telegram");
     if (autres.length) {
       console.log("Canaux à brancher :", autres.map((c: any) => c.cle).join(", "));
     }
