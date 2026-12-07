@@ -20,7 +20,6 @@
     avis: [],
     produits: [],
     parrainage: null,
-    livreurs: null,
     onglet: "commandes"
   };
   var CLE_MDP = "corner69.gestion.mdp";
@@ -71,10 +70,15 @@
      LES ÉTAPES
      ======================================================= */
   function etapes() {
-    return (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.etapes) ||
-      [{ emoji: "🧾", label: "Commande reçue" }, { emoji: "📦", label: "En préparation" },
-       { emoji: "🛵", label: "Prête / en tournée" }, { emoji: "🎯", label: "En route" },
-       { emoji: "✅", label: "Livrée" }];
+    var l = (window.CORNER69 && window.CORNER69.identite && window.CORNER69.identite.etapes) || [];
+    var d = [
+      { emoji: "🧾", label: "Commande reçue", texte: "Paiement en attente" },
+      { emoji: "📦", label: "Commande en préparation", texte: "Commande validée" },
+      { emoji: "🛵", label: "Prête / en tournée", texte: "Préparation terminée" },
+      { emoji: "🎯", label: "En route vers vous", texte: "Colis expédié" },
+      { emoji: "✅", label: "Livrée", texte: "Commande livrée" }
+    ];
+    return d.map(function (e, i) { return Object.assign({}, e, l[i] || {}, { label: e.label }); });
   }
 
   /* =======================================================
@@ -193,8 +197,7 @@
       API.gestionRecap(mdp()).catch(function (e) { return { ok: false, erreur: e.message }; }),
       API.avis().catch(function () { return []; }),
       API.catalogue().catch(function () { return []; }),
-      API.gestionParrainage(mdp()).catch(function () { return null; }),
-      API.gestionLivreurs(mdp()).catch(function () { return null; })
+      API.gestionParrainage(mdp()).catch(function () { return null; })
     ]).then(function (r) {
       if (r[0] && r[0].ok === false && /mot de passe/i.test(r[0].erreur || "")) {
         garderMdp("");
@@ -207,7 +210,6 @@
       ETAT.avis = Array.isArray(r[2]) ? r[2] : [];
       ETAT.produits = Array.isArray(r[3]) ? r[3] : [];
       ETAT.parrainage = (r[4] && r[4].ok) ? r[4] : null;
-      ETAT.livreurs = (r[5] && r[5].ok && Array.isArray(r[5].livreurs)) ? r[5].livreurs : [];
       rendre();
     });
   }
@@ -321,6 +323,11 @@
       (l.length
         ? l.map(function (c) {
             var i = Math.max(0, Math.min(et.length - 1, Number(c.etape || 0)));
+            var etCommande = et.slice();
+            if (c.mode === "envoi") {
+              etCommande[2] = Object.assign({}, etCommande[2], { label: "Colis prêt à expédier" });
+              etCommande[3] = Object.assign({}, etCommande[3], { label: "Colis expédié" });
+            }
             var articles = (c.articles || []).map(function (a) {
               return a.qte + " × " + esc(a.nom) + (a.option ? ' <span style="color:var(--c-doux)">(' + esc(a.option) + ')</span>' : "");
             }).join("<br>");
@@ -331,10 +338,10 @@
                 '<b class="g-cmd__total">' + euros(c.total) + '</b>' +
               '</div>' +
               '<div class="g-cmd__etat">' +
-                '<span class="g-cmd__puce">' + esc(et[i].emoji) + " " + esc(et[i].label) + '</span>' +
+                '<span class="g-cmd__puce">' + esc(etCommande[i].emoji) + " " + esc(etCommande[i].label) + '</span>' +
                 '<span class="g-cmd__puce">' + esc(libelleMode(c.mode)) + '</span>' +
                 '<span class="g-cmd__puce">' + esc(libellePaie(c)) + '</span>' +
-                (c.statut === "livree" ? '<span class="g-cmd__fin">Livrée</span>' : "") + '</div>' +
+                (i === 1 ? '<span class="g-cmd__fin">Commande validée</span>' : (c.statut === "livree" ? '<span class="g-cmd__fin">Livrée</span>' : "")) + '</div>' +
               '<div class="g-cmd__client">' +
                 '<b>' + esc(c.client_nom) + '</b> · <a href="tel:' + esc(c.client_tel) + '">' + esc(c.client_tel) + '</a><br>' +
                 esc(c.adresse) + (c.ville ? ", " + esc(c.code_postal || "") + " " + esc(c.ville) : "") +
@@ -342,7 +349,7 @@
                 (c.note ? '<br><i>« ' + esc(c.note) + ' »</i>' : "") +
               '</div>' +
               '<div class="g-cmd__articles">' + articles + '</div>' +
-              (c.mode === "livraison" ? blocSuite(c) : "") +
+              blocSuite(c) +
               '<div class="g-cmd__actions">' +
                 '<button class="btn btn--fantome btn--mini" type="button" data-rec="' + esc(c.ref) + '" data-sens="-1"' +
                   (i === 0 ? " disabled" : "") + '>← Retour</button>' +
@@ -389,7 +396,7 @@
   }
 
   function blocSuite(c) {
-    var v = c.vehicule || vehiculeDe(c.ref);
+    var v = vehiculeDe(c.ref);
     return '<div class="g-suite">' +
       '<label class="etiquette" for="veh' + esc(c.ref) + '">Véhicule du livreur</label>' +
       '<select class="champ" id="veh' + esc(c.ref) + '" data-vehicule="' + esc(c.ref) + '">' +
@@ -402,7 +409,7 @@
         'Mot pour le livreur (il seul le lit)</label>' +
       '<textarea class="champ" id="ml' + esc(c.ref) + '" rows="2" ' +
         'data-message="' + esc(c.ref) + '" placeholder="Code porte, étage, consigne…">' +
-        esc(c.message_livreur || messagesLivreur()[c.ref] || "") + '</textarea>' +
+        esc(messagesLivreur()[c.ref] || c.message_livreur || "") + '</textarea>' +
       '<div class="g-cmd__actions" style="margin-top:9px">' +
         '<button class="btn btn--fantome btn--mini" type="button" data-notifier="' + esc(c.ref) + '">' +
           'Prévenir le client</button>' +
@@ -433,15 +440,20 @@
     }
     if (canal === "telegram" && (c.telegram || c.id_telegram)) {
       var id = String(c.telegram || c.id_telegram).replace(/^@/, "");
-      if (/^[A-Za-z0-9_]{5,32}$/.test(id)) {
-        window.open("https://t.me/" + id, "_blank", "noopener");
-        if (zone) zone.textContent = "Discussion Telegram ouverte : envoyez le message.";
-      } else if (zone) {
-        zone.textContent = "Identifiant Telegram privé : le client doit consulter son suivi dans la boutique.";
-      }
+      window.open("https://t.me/" + id, "_blank", "noopener");
+      if (zone) zone.textContent = "Discussion Telegram ouverte.";
       return;
     }
-    if (zone) zone.textContent = "Aucun canal de contact utilisable n'a été enregistré pour ce client.";
+    if (!API.enLigne) {
+      if (zone) zone.textContent = "Aucun canal enregistré pour ce client. " +
+        "En mode démonstration, la notification part d'un simple lien.";
+      return;
+    }
+    API.notifierTest(mdp(), "", "", "").then(function () {
+      if (zone) zone.textContent = "Notification transmise.";
+    }).catch(function (e) {
+      if (zone) zone.textContent = "Échec : " + e.message;
+    });
   }
 
   function libelleMode(m) {
@@ -451,9 +463,7 @@
     var l = {
       especes: "💶 Espèces", crypto: "₿ Crypto", pcs: "🎫 PCS", virement: "🏦 Virement"
     };
-    var estEspecesRemis = c.paiement === "especes" && (c.statut === "livree" || Number(c.etape) >= 4);
-    var etat = (c.paye_etat === "recu" || estEspecesRemis) ? "reçu" :
-      (c.paye_etat === "declare" ? "à vérifier" : "attendu");
+    var etat = c.paye_etat === "recu" ? "reçu" : (c.paye_etat === "declare" ? "à vérifier" : "en attente");
     return (l[c.paiement] || "Paiement") + " · " + etat;
   }
 
@@ -466,23 +476,15 @@
       if (!c0) return;
       var e0 = Math.max(0, Math.min(4, Number(c0.etape || 0) + sens));
       if (c0.mode === "envoi" && e0 >= 2 && c0.paye_etat !== "recu") {
-        dire("L’envoi est bloqué tant que le paiement n’est pas confirmé.", "ko");
+        dire("Paiement non confirmé : impossible de passer à l'étape expédition.", "ko");
         return;
       }
       c0.etape = e0;
       c0.statut = e0 === 4 ? "livree" : "en_cours";
-      if (e0 === 4 && c0.paiement === "especes") {
-        c0.paye_etat = "recu";
-        c0.paye_recu_le = c0.paye_recu_le || new Date().toISOString();
-      }
       c0.maj_le = new Date().toISOString();
       if (loc[ref]) {
         loc[ref].etape = e0;
         loc[ref].statut = c0.statut;
-        if (e0 === 4 && loc[ref].paiement === "especes") {
-          loc[ref].paye_etat = "recu";
-          loc[ref].paye_recu_le = loc[ref].paye_recu_le || c0.maj_le;
-        }
         loc[ref].maj_le = c0.maj_le;
         ecrire(CLE_COMMANDES, loc);
       }
@@ -765,14 +767,9 @@
   }
 
   function rendreLivreurs() {
-    var liste = API.enLigne ? (ETAT.livreurs || []) : livreursPerso();
+    var liste = livreursPerso();
     var a = assignations();
     var enCours = ETAT.commandes.filter(function (c) { return Number(c.etape) < 4 && c.mode === "livraison"; });
-    enCours.sort(function (a, b) {
-      if (API.enLigne) return Number(a.ordre_tournee || 0) - Number(b.ordre_tournee || 0);
-      var oa = a.ref, ob = b.ref, ordre = lire("corner69.ordre.tournee", {}) || {};
-      return Number(ordre[oa] === undefined ? 999999 : ordre[oa]) - Number(ordre[ob] === undefined ? 999999 : ordre[ob]);
-    });
 
     $("#gCorpsGestion").innerHTML =
       '<div class="r-bloc r-bloc--accent">' +
@@ -782,14 +779,14 @@
           '<div class="bloc-champ" style="flex:1"><label class="etiquette" for="lvNom">Nom</label>' +
             '<input class="champ" id="lvNom" placeholder="Karim"></div>' +
           '<div class="bloc-champ" style="flex:0 0 110px"><label class="etiquette" for="lvCode">Code</label>' +
-            '<input class="champ" id="lvCode" inputmode="numeric" placeholder="48219375"></div>' +
+            '<input class="champ" id="lvCode" inputmode="numeric" placeholder="4821"></div>' +
         '</div>' +
         '<button class="btn btn--accent" type="button" id="lvAjouter">Créer le livreur</button>' +
       '</div>' +
 
       '<h2 class="titre--sec" style="margin:20px 0 10px">' + liste.length + ' livreur(s)</h2>' +
       liste.map(function (l) {
-        var nb = enCours.filter(function (c) { return (c.livreur_code || a[c.ref]) === l.code; }).length;
+        var nb = enCours.filter(function (c) { return a[c.ref] === l.code; }).length;
         return '<div class="g-prod' + (l.actif === false ? ' g-prod--off' : '') + '">' +
           '<span class="g-prod__ico">🛵</span>' +
           '<span class="g-prod__nom"><b>' + esc(l.nom) + '</b>' +
@@ -811,7 +808,7 @@
         'l\'ordre où le livreur doit les faire. Le premier de la liste est sa première course.</p>' +
       (enCours.length
         ? enCours.map(function (c, i) {
-            var ass = c.livreur_code || a[c.ref] || "";
+            var ass = a[c.ref] || "";
             return '<div class="g-prod">' +
               '<span class="g-prod__ico">' + (i + 1) + '</span>' +
               '<span class="g-prod__nom"><b>' + esc(c.ref) + '</b>' +
@@ -840,19 +837,10 @@
     var nom = ((document.getElementById("lvNom") || {}).value || "").trim();
     var code = ((document.getElementById("lvCode") || {}).value || "").replace(/\D/g, "");
     if (nom.length < 2) { dire("Indiquez un nom.", "ko"); return; }
-    if (code.length < (API.enLigne ? 8 : 3)) { dire(API.enLigne ? "Le code doit faire 8 chiffres minimum." : "Le code doit faire 3 chiffres minimum.", "ko"); return; }
-    var liste = API.enLigne ? (ETAT.livreurs || []) : livreursPerso();
+    if (code.length < 3) { dire("Le code doit faire 3 chiffres minimum.", "ko"); return; }
+    var liste = livreursPerso();
     if (liste.some(function (l) { return l.code === code; })) {
       dire("Ce code est déjà pris.", "ko");
-      return;
-    }
-    if (API.enLigne) {
-      API.gestionLivreurEcrire(mdp(), code, nom, true).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.erreur) || "Création refusée.");
-        ETAT.livreurs = liste.concat([{ code: code, nom: nom, actif: true }]);
-        dire(nom + " créé", "ok");
-        rendreLivreurs();
-      }).catch(function (e) { dire(e.message, "ko"); });
       return;
     }
     liste.push({ code: code, nom: nom, actif: true, vehicule: "" });
@@ -872,8 +860,8 @@
 
   /* ---------- Réduire une photo avant de la ranger ----------
      Une photo d'iPhone pèse 3 à 5 Mo ; le stockage du navigateur
-     plafonne à 5 Mo au total. On la ramène à 900 px de large en
-     JPEG, ce qui donne 60 à 120 Ko : utilisable, et plusieurs
+     plafonne à 5 Mo au total. On ramène son plus grand côté à 900 px en
+     JPEG, ce qui donne généralement 60 à 120 Ko : utilisable, et plusieurs
      photos tiennent dans le catalogue. */
   function reduireImage(fichier, maxi, qualite) {
     maxi = maxi || 900;
@@ -884,7 +872,11 @@
         var img = new Image();
         img.onload = function () {
           var l = img.width, h = img.height;
-          if (l > maxi) { h = Math.round(h * maxi / l); l = maxi; }
+          /* Limiter le PLUS GRAND côté : une photo portrait iPhone ne doit
+             pas conserver 3000–4000 px de haut simplement parce qu'elle est étroite. */
+          var ratio = Math.min(1, maxi / Math.max(l, h));
+          l = Math.max(1, Math.round(l * ratio));
+          h = Math.max(1, Math.round(h * ratio));
           var c = document.createElement("canvas");
           c.width = l; c.height = h;
           c.getContext("2d").drawImage(img, 0, 0, l, h);
@@ -906,7 +898,7 @@
     catch (e) { return {}; }
   }
   function ecrireBandeau(o) {
-    try { localStorage.setItem(CLE_BANDEAU, JSON.stringify(o)); } catch (e) {}
+    localStorage.setItem(CLE_BANDEAU, JSON.stringify(o));
   }
 
   function produitsLocaux() {
@@ -1141,52 +1133,39 @@
     var actif = !!b.actif;
     return '<div class="r-bloc' + (actif ? ' r-bloc--accent' : '') + '">' +
       '<h2 class="r-titre">Bandeau d\'accueil</h2>' +
-      '<p class="r-aide">La photo de tête, en grand, comme les grandes enseignes. ' +
-        'Elle s\'affiche en haut du catalogue, cliquable pour ouvrir la fiche.</p>' +
+      '<p class="r-aide">Une seule grande image, affichée en haut du catalogue. Elle reste entière et ne déforme pas la mise en page.</p>' +
       '<label class="pr-inter"><span>Activer le bandeau</span>' +
         '<input type="checkbox" id="bActif" ' + (actif ? 'checked' : '') + '></label>' +
-      '<label class="pr-inter"><span><b>Photo défilante</b><br>' +
-        '<small class="r-aide" style="margin:0">Les photos du produit se succèdent toutes les 4 secondes. ' +
-        'S\'il n\'y en a qu\'une, rien ne change.</small></span>' +
-        '<input type="checkbox" id="bDefilant" ' + (b.defilant ? 'checked' : '') + '></label>' +
       '<div class="bloc-champ" style="margin-top:11px">' +
-        '<label class="etiquette" for="bProduit">Produit mis en avant</label>' +
-        '<select class="champ" id="bProduit">' +
-          '<option value="">— choisir un produit —</option>' +
-          liste.map(function (p) {
-            return '<option value="' + esc(p.id) + '"' +
-              (b.produit === p.id ? ' selected' : '') + '>' + esc(p.nom) + '</option>';
-          }).join("") +
+        '<label class="etiquette" for="bProduit">Produit associé (facultatif)</label>' +
+        '<select class="champ" id="bProduit"><option value="">— aucun produit associé —</option>' +
+          liste.map(function (p) { return '<option value="' + esc(p.id) + '"' + (b.produit === p.id ? ' selected' : '') + '>' + esc(p.nom) + '</option>'; }).join("") +
         '</select></div>' +
-      '<div style="display:flex;gap:9px">' +
-        '<div class="bloc-champ" style="flex:1"><label class="etiquette" for="bTitre">Titre (optionnel)</label>' +
-          '<input class="champ" id="bTitre" value="' + esc(b.titre || "") + '" ' +
-            'placeholder="Le café du moment"></div>' +
-      '</div>' +
+      '<div class="bloc-champ"><label class="etiquette" for="bTitre">Titre (optionnel)</label>' +
+        '<input class="champ" id="bTitre" value="' + esc(b.titre || "") + '" placeholder="Notre sélection"></div>' +
       '<div class="bloc-champ"><label class="etiquette" for="bTexte">Accroche (optionnel)</label>' +
-        '<input class="champ" id="bTexte" value="' + esc(b.texte || "") + '" ' +
-          'placeholder="Torréfié cette semaine, en quantité limitée."></div>' +
-      '<div class="bloc-champ"><label class="etiquette" for="bPhoto">Photo du bandeau</label>' +
+        '<input class="champ" id="bTexte" value="' + esc(b.texte || "") + '" placeholder="Découvrez notre sélection"></div>' +
+      '<div class="bloc-champ"><label class="etiquette" for="bPhoto">Image du bandeau</label>' +
         '<input class="champ" id="bPhoto" type="file" accept="image/*">' +
-        '<p class="r-aide">Laissez vide pour utiliser la photo du produit choisi.</p>' +
-        '<div class="apercu-medias" id="bApercu">' +
-          (b.photo ? '<span class="apercu-media"><img src="' + b.photo + '" alt=""></span>' : "") +
+        '<p class="r-aide">Choisissez une seule image. Elle sera optimisée avant enregistrement.</p>' +
+        '<div class="apercu-medias" id="bApercu">' + (b.photo ? '<span class="media-vue"><img src="' + b.photo + '" alt="Aperçu du bandeau"></span>' : '<span class="r-aide">Aucune image choisie.</span>') +
         '</div></div>' +
       '<button class="btn btn--accent" type="button" id="bEnregistrer">Enregistrer le bandeau</button>' +
     '</div>';
   }
 
   function enregistrerBandeau() {
+    var ancien = bandeauReglages();
     var b = {
       actif: !!(document.getElementById("bActif") || {}).checked,
-      defilant: !!(document.getElementById("bDefilant") || {}).checked,
       produit: ((document.getElementById("bProduit") || {}).value || ""),
       titre: ((document.getElementById("bTitre") || {}).value || "").trim(),
       texte: ((document.getElementById("bTexte") || {}).value || "").trim(),
-      photo: bandeauReglages().photo || ""
+      photo: ancien.photo || ""
     };
-    try { ecrireBandeau(b); } catch (e) {}
-    dire("Bandeau " + (b.actif ? "activé" : "désactivé"), "ok");
+    if (b.actif && !b.photo && !b.produit) { dire("Ajoutez une image ou associez un produit avec une photo.", "ko"); return; }
+    try { ecrireBandeau(b); } catch (e) { dire("Enregistrement impossible : stockage du navigateur plein.", "ko"); return; }
+    dire("Bandeau enregistré. Rechargez la boutique pour voir le résultat.", "ok");
     rendreEditeur();
   }
 
@@ -1253,7 +1232,7 @@
     if (enAvant) {
       var b = bandeauReglages();
       b.produit = id;
-      ecrireBandeau(b);
+      try { ecrireBandeau(b); } catch (e) { dire("Produit ajouté, mais le bandeau n'a pas pu être actualisé : stockage plein.", "ko"); }
     }
     mediasEnAttente = [];
     dire(nom.trim() + " ajouté au catalogue", "ok");
@@ -1334,12 +1313,12 @@
         var b = bandeauReglages();
         b.photo = src;
         try { ecrireBandeau(b); } catch (e2) {
-          dire("Stockage plein : photo trop lourde.", "ko");
+          dire("Stockage plein : image non enregistrée. Réduisez-la ou libérez de l'espace.", "ko");
           return;
         }
         var zone = document.getElementById("bApercu");
-        if (zone) zone.innerHTML = '<span class="apercu-media"><img src="' + src + '" alt=""></span>';
-        dire("Photo du bandeau prête", "ok");
+        if (zone) zone.innerHTML = '<span class="media-vue"><img src="' + src + '" alt="Aperçu du bandeau"></span>';
+        dire("Image du bandeau enregistrée. Activez puis enregistrez le bandeau.", "ok");
       }).catch(function () { dire("Photo illisible.", "ko"); });
       return;
     }
@@ -1363,65 +1342,30 @@
     }
     var a0 = e.target.getAttribute && e.target.getAttribute("data-assigne");
     if (a0) {
-      var codeAssigne = e.target.value;
-      if (API.enLigne) {
-        e.target.disabled = true;
-        API.gestionAssignerLivreur(mdp(), a0, codeAssigne).then(function (r) {
-          if (!r || !r.ok) throw new Error((r && r.erreur) || "Affectation refusée.");
-          var commandeAssignee = ETAT.commandes.filter(function (c) { return c.ref === a0; })[0];
-          if (commandeAssignee) {
-            commandeAssignee.livreur_code = codeAssigne;
-            commandeAssignee.ordre_tournee = Number(r.ordre_tournee || 0);
-          }
-          dire("Tournée assignée", "ok");
-          rendreLivreurs();
-        }).catch(function (err) { dire(err.message, "ko"); rendreLivreurs(); });
-      } else {
-        var m0 = assignations();
-        if (codeAssigne) m0[a0] = codeAssigne; else delete m0[a0];
-        ecrireAssignations(m0);
-        dire("Tournée assignée pour " + a0, "ok");
-      }
+      var m0 = assignations();
+      m0[a0] = e.target.value;
+      ecrireAssignations(m0);
+      dire("Tournée assignée pour " + a0, "ok");
       return;
     }
     var v = e.target.getAttribute && e.target.getAttribute("data-vehicule");
     if (v) {
-      var vehiculeValeur = e.target.value;
-      if (API.enLigne) {
-        API.gestionCommandeDetails(mdp(), v, vehiculeValeur, null).then(function (r) {
-          if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
-          var cv = ETAT.commandes.filter(function (x) { return x.ref === v; })[0];
-          if (cv) cv.vehicule = vehiculeValeur;
-          dire("Véhicule enregistré", "ok");
-        }).catch(function (err) { dire(err.message, "ko"); });
-      } else {
-        try {
-          var m = JSON.parse(localStorage.getItem("corner69.vehicule.cmd")) || {};
-          m[v] = vehiculeValeur;
-          localStorage.setItem("corner69.vehicule.cmd", JSON.stringify(m));
-        } catch (err) {}
-        dire("Véhicule enregistré pour " + v, "ok");
-      }
+      try {
+        var m = JSON.parse(localStorage.getItem("corner69.vehicule.cmd")) || {};
+        m[v] = e.target.value;
+        localStorage.setItem("corner69.vehicule.cmd", JSON.stringify(m));
+      } catch (err) {}
+      dire("Véhicule enregistré pour " + v, "ok");
       return;
     }
     var mm = e.target.getAttribute && e.target.getAttribute("data-message");
     if (mm) {
-      var messageValeur = e.target.value.slice(0, 400);
-      if (API.enLigne) {
-        API.gestionCommandeDetails(mdp(), mm, null, messageValeur).then(function (r) {
-          if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
-          var cm = ETAT.commandes.filter(function (x) { return x.ref === mm; })[0];
-          if (cm) cm.message_livreur = messageValeur;
-          dire("Mot pour le livreur enregistré", "ok");
-        }).catch(function (err) { dire(err.message, "ko"); });
-      } else {
-        try {
-          var l = JSON.parse(localStorage.getItem("corner69.messages.livreur")) || {};
-          l[mm] = messageValeur;
-          localStorage.setItem("corner69.messages.livreur", JSON.stringify(l));
-        } catch (err) {}
-        dire("Mot pour le livreur enregistré", "ok");
-      }
+      try {
+        var l = JSON.parse(localStorage.getItem("corner69.messages.livreur")) || {};
+        l[mm] = e.target.value.slice(0, 400);
+        localStorage.setItem("corner69.messages.livreur", JSON.stringify(l));
+      } catch (err) {}
+      dire("Mot pour le livreur enregistré", "ok");
     }
   });
 
@@ -1516,73 +1460,38 @@
 
     var lva = t.closest("[data-lvactif]");
     if (lva) {
+      var l0 = livreursPerso();
       var actif = lva.getAttribute("data-vers") === "1";
-      var codeLv = lva.getAttribute("data-lvactif");
-      var listeLv = API.enLigne ? (ETAT.livreurs || []) : livreursPerso();
-      var cibleLv = listeLv.filter(function (x) { return x.code === codeLv; })[0];
-      if (!cibleLv) return;
-      if (API.enLigne) {
-        API.gestionLivreurEcrire(mdp(), codeLv, cibleLv.nom, actif).then(function (r) {
-          if (!r || !r.ok) throw new Error((r && r.erreur) || "Modification refusée.");
-          cibleLv.actif = actif;
-          dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
-          rendreLivreurs();
-        }).catch(function (e) { dire(e.message, "ko"); });
-      } else {
-        cibleLv.actif = actif;
-        ecrireLivreurs(listeLv);
-        dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
-        rendreLivreurs();
-      }
+      l0.forEach(function (x) { if (x.code === lva.getAttribute("data-lvactif")) x.actif = actif; });
+      ecrireLivreurs(l0);
+      dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
+      rendreLivreurs();
       return;
     }
     var lvs = t.closest("[data-lvsuppr]");
     if (lvs) {
-      var codeSup = lvs.getAttribute("data-lvsuppr");
-      if (API.enLigne) {
-        API.gestionLivreurSupprimer(mdp(), codeSup).then(function (r) {
-          if (!r || !r.ok) throw new Error((r && r.erreur) || "Suppression refusée.");
-          ETAT.livreurs = (ETAT.livreurs || []).filter(function (x) { return x.code !== codeSup; });
-          ETAT.commandes.forEach(function (c) { if (c.livreur_code === codeSup) c.livreur_code = ""; });
-          dire("Livreur retiré", "ok");
-          rendreLivreurs();
-        }).catch(function (e) { dire(e.message, "ko"); });
-      } else {
-        var l1 = livreursPerso().filter(function (x) { return x.code !== codeSup; });
-        ecrireLivreurs(l1);
-        dire("Livreur retiré", "ok");
-        rendreLivreurs();
-      }
+      var l1 = livreursPerso().filter(function (x) { return x.code !== lvs.getAttribute("data-lvsuppr"); });
+      ecrireLivreurs(l1);
+      dire("Livreur retiré", "ok");
+      rendreLivreurs();
       return;
     }
     var mon = t.closest("[data-monte], [data-descend]");
     if (mon) {
       var ref = mon.getAttribute("data-monte") || mon.getAttribute("data-descend");
       var sens = mon.hasAttribute("data-monte") ? -1 : 1;
-      if (API.enLigne) {
-        API.gestionOrdonnerLivreur(mdp(), ref, sens).then(function (r) {
-          if (!r || !r.ok) throw new Error((r && r.erreur) || "Réorganisation refusée.");
-          return API.gestionCommandes(mdp(), "toutes");
-        }).then(function (r) {
-          if (r && r.ok) ETAT.commandes = r.commandes || [];
-          dire("Ordre de la tournée mis à jour", "ok");
-          rendreLivreurs();
-        }).catch(function (e) { dire(e.message, "ko"); });
-      } else {
-        var enCoursOrdre = ETAT.commandes.filter(function (c) { return Number(c.etape) < 4 && c.mode === "livraison"; });
-        var i0 = -1;
-        enCoursOrdre.forEach(function (c, i) { if (c.ref === ref) i0 = i; });
-        var j0 = i0 + sens;
-        if (i0 >= 0 && j0 >= 0 && j0 < enCoursOrdre.length) {
-          var tmp = enCoursOrdre[i0];
-          enCoursOrdre[i0] = enCoursOrdre[j0];
-          enCoursOrdre[j0] = tmp;
-          var ordre = {};
-          enCoursOrdre.forEach(function (c, i) { ordre[c.ref] = i; });
-          try { localStorage.setItem("corner69.ordre.tournee", JSON.stringify(ordre)); } catch (e) {}
-          dire("Ordre de la tournée mis à jour", "ok");
-          rendreLivreurs();
-        }
+      var i0 = -1;
+      ETAT.commandes.forEach(function (c, i) { if (c.ref === ref) i0 = i; });
+      var j0 = i0 + sens;
+      if (i0 >= 0 && j0 >= 0 && j0 < ETAT.commandes.length) {
+        var tmp = ETAT.commandes[i0];
+        ETAT.commandes[i0] = ETAT.commandes[j0];
+        ETAT.commandes[j0] = tmp;
+        var ordre = {};
+        ETAT.commandes.forEach(function (c, i) { ordre[c.ref] = i; });
+        try { localStorage.setItem("corner69.ordre.tournee", JSON.stringify(ordre)); } catch (e) {}
+        dire("Ordre de la tournée mis à jour", "ok");
+        rendreLivreurs();
       }
       return;
     }

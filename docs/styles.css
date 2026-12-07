@@ -175,20 +175,19 @@ img{max-width:100%;display:block}
 @media (min-width:520px){.produits{grid-template-columns:repeat(3,1fr)}}
 
 .carte{
-  position:relative;background:var(--c-carte);border:1px solid var(--c-bordure);border-radius:var(--r);
+  background:var(--c-carte);border:1px solid var(--c-bordure);border-radius:var(--r);
   overflow:hidden;text-align:left;display:flex;flex-direction:column;
-  transition:transform .14s ease,border-color .14s ease;min-width:0;
+  transition:transform .14s ease,border-color .14s ease;
+  width:100%;padding:0;
 }
-.carte:active{transform:scale(.985);border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}
-.carte__ouvrir{display:flex;flex-direction:column;align-items:stretch;text-align:left;width:100%;min-width:0;padding:0;background:transparent;color:inherit;border:0;font:inherit;cursor:pointer}
-.carte__ouvrir:focus-visible,.mini-plus:focus-visible{outline:2px solid var(--c-accent);outline-offset:-3px}
+.carte:active{transform:scale(.975);border-color:color-mix(in srgb,var(--c-accent) 55%,transparent)}
 .carte__media{
-  aspect-ratio:4/3;display:grid;place-items:center;font-size:44px;position:relative;
+  aspect-ratio:4/3;min-height:0;min-width:0;overflow:hidden;display:grid;place-items:center;font-size:44px;position:relative;
   background:
     radial-gradient(90% 90% at 30% 20%,color-mix(in srgb,var(--c-accent) 20%,transparent),transparent 70%),
     var(--c-carte2);
 }
-.carte__media img{width:100%;height:100%;object-fit:contain;background:var(--c-carte2)}
+.carte__media img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;object-position:center;background:var(--c-carte2)}
 .carte__etat{
   position:absolute;bottom:7px;left:7px;font-size:9.5px;font-weight:800;
   letter-spacing:.5px;text-transform:uppercase;border-radius:999px;padding:3px 7px;
@@ -199,16 +198,15 @@ img{max-width:100%;display:block}
 .carte__rayon{font-size:10px;letter-spacing:.7px;text-transform:uppercase;color:var(--c-doux);font-weight:700}
 .carte__nom{font-size:13.5px;font-weight:700;line-height:1.25;margin:0}
 .carte__format{font-size:11.5px;color:var(--c-doux)}
-.carte__bas{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:7px;padding-right:42px}
+.carte__bas{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:7px}
 .prix{font-weight:800;font-size:15px;letter-spacing:-.2px}
 .prix--barre{color:var(--c-doux);text-decoration:line-through;font-weight:600;font-size:12.5px;margin-right:5px}
 .note{font-size:11.5px;color:var(--c-doux);white-space:nowrap}
 .note i{color:var(--c-accent);font-style:normal}
 
 .mini-plus{
-  position:absolute;right:11px;bottom:11px;width:32px;height:32px;border:0;border-radius:10px;
-  background:var(--c-accent);color:var(--c-accent-texte);display:grid;place-items:center;
-  font-size:19px;font-weight:700;cursor:pointer;flex:0 0 auto;
+  width:32px;height:32px;border-radius:10px;background:var(--c-accent);color:var(--c-accent-texte);
+  display:grid;place-items:center;font-size:19px;font-weight:700;flex:0 0 auto;
 }
 .mini-plus[disabled]{background:var(--c-carte2);color:var(--c-doux)}
 
@@ -218,12 +216,22 @@ img{max-width:100%;display:block}
   background:
     radial-gradient(80% 80% at 30% 20%,color-mix(in srgb,var(--c-accent) 24%,transparent),transparent 70%),
     var(--c-carte);
-  border:1px solid var(--c-bordure);margin:0 0 8px;overflow:hidden;
+  border:1px solid var(--c-bordure);margin:0;overflow:hidden;position:relative;min-width:0;min-height:0;
 }
-/* Photo de produit : on veut la voir ENTIÈRE, pas rognée.
-   « cover » remplissait le cadre en coupant les bords —
-   « contain » garde toute l'image, centrée sur le fond de carte. */
-.fiche__visuel img{width:100%;height:100%;object-fit:contain;background:var(--c-carte2)}
+/* La zone garde un format fixe ; l'image originale ne peut jamais agrandir la fiche. */
+.fiche__visuel img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;object-position:center;background:var(--c-carte2)}
+.fiche__visuel video,.fiche__visuel iframe{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;background:#080706;border:0}
+.fiche-carrousel{margin:0 0 17px}
+.fiche__visuel{aspect-ratio:4/3;background:radial-gradient(80% 80% at 30% 20%,color-mix(in srgb,var(--c-accent) 15%,transparent),transparent 70%),var(--c-carte2)}
+.fiche__visuel--vide{display:grid;place-items:center}
+.carrousel__nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(10,8,7,.78);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:27px;line-height:1}
+.carrousel__nav--prev{left:10px}.carrousel__nav--next{right:10px}
+.carrousel__compteur{position:absolute;right:10px;bottom:10px;z-index:2;padding:5px 9px;border-radius:99px;background:rgba(10,8,7,.78);color:#fff;font-size:11px;font-weight:700}
+.carrousel__vignettes{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 3px;scrollbar-width:thin}
+.carrousel__vignette{position:relative;flex:0 0 66px;width:66px;height:66px;padding:0;overflow:hidden;border-radius:12px;border:1px solid var(--c-bordure);background:var(--c-carte2)}
+.carrousel__vignette[aria-pressed="true"]{border:2px solid var(--c-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--c-accent) 20%,transparent)}
+.carrousel__vignette img{display:block;width:100%;height:100%;object-fit:contain}
+.carrousel__video-ico{display:grid;place-items:center;width:100%;height:100%;font-size:23px;color:var(--c-accent)}
 .vignettes{display:flex;gap:7px;overflow-x:auto;padding:0 0 12px}
 .vignette{
   width:52px;height:52px;border-radius:12px;flex:0 0 auto;
@@ -600,7 +608,10 @@ img{max-width:100%;display:block}
   transition:transform .14s ease;
 }
 .banniere:active{transform:scale(.985)}
-.banniere img{width:100%;height:230px;object-fit:cover;display:block}
+.banniere{min-height:180px;aspect-ratio:16/7;background:radial-gradient(80% 100% at 50% 40%,color-mix(in srgb,var(--c-accent) 13%,transparent),transparent 75%),var(--c-carte2)}
+.banniere img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center;display:block}
+.banniere--statique{cursor:default}
+.banniere__voile{pointer-events:none}
 .banniere__voile{
   position:absolute;inset:0;
   background:linear-gradient(180deg,rgba(0,0,0,.05) 30%,rgba(0,0,0,.82) 100%);

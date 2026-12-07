@@ -1,6 +1,6 @@
 /* =========================================================
    CORNER69 — THÈMES
-   27 palettes, pensées pour un écran de téléphone : fond très
+   24 palettes, pensées pour un écran de téléphone : fond très
    sombre, accent saturé, contraste texte/fond élevé.
 
    Une palette = des variables CSS. En changer une ligne dans

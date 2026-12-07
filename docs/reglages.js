@@ -217,14 +217,13 @@
       '<section class="r-bloc r-bloc--accent">' +
         '<h2 class="r-titre">Recevoir les commandes</h2>' +
         '<p class="r-aide">Où la boutique est prévenue à chaque nouvelle commande. ' +
-        'Le numéro WhatsApp est public pour permettre au client de vous envoyer sa commande. ' +
-        'Les autres coordonnées de notification restent privées et servent uniquement aux alertes de la boutique.</p>' +
+        'Ces coordonnées ne sont <b>jamais</b> montrées aux clients : elles servent à vous notifier.</p>' +
         '<details class="r-contacts-details">' +
           '<summary><span><b>Coordonnées et réseaux sociaux</b><small>WhatsApp, Telegram, téléphone, site web, Instagram…</small></span><span class="r-details-chevron" aria-hidden="true">⌄</span></summary>' +
           '<div class="r-contacts-details__contenu">' +
             '<p class="r-aide">Les coordonnées de notification servent à prévenir la boutique. Les coordonnées publiques s\'affichent dans la page Infos. Un champ vide ne sera pas affiché.</p>' +
-            champ("rWhatsApp", "WhatsApp boutique (contact client)", c.whatsapp, "+33 6 12 34 56 78", "tel", "whatsapp") +
-            champ("rTelegram", "Telegram (activation des alertes)", c.telegram, "@salon ou identifiant du canal", "text", "telegram") +
+            champ("rWhatsApp", "Numéro WhatsApp (notifications)", c.whatsapp, "+33 6 12 34 56 78", "tel", "whatsapp") +
+            champ("rTelegram", "Telegram (pseudo ou lien)", c.telegram, "@maboutique ou https://t.me/maboutique", "text", "telegram") +
             champ("rEmail", "E-mail de secours (optionnel)", c.email, "boutique@exemple.fr", "email") +
             champ("rSms", "SMS (compte opérateur requis)", c.sms, "+33 6 12 34 56 78", "tel") +
             champ("rTelephone", "Téléphone public", c.phone, "+33 6 12 34 56 78", "tel") +
@@ -345,49 +344,16 @@
   /* =======================================================
      ACTIONS
      ======================================================= */
-  function accueilFormulaire() {
-    var delai = parseFloat((document.getElementById("aDelai") || {}).value || 3);
-    if (!isFinite(delai)) delai = 3;
-    return {
-      actif: !!(document.getElementById("aActif") || {}).checked,
-      telegram: !!(document.getElementById("aTelegram") || {}).checked,
-      potato: !!(document.getElementById("aPotato") || {}).checked,
-      delai: Math.max(0, Math.min(30, delai))
-    };
-  }
-
-  /* Enregistrement autonome du message d'installation : il ne doit
-     pas dépendre de la validation des modes, des contacts ou du reste. */
-  function enregistrerAccueil() {
-    var b = $("#aEnregistrer");
-    if (b) { b.disabled = true; b.textContent = "Enregistrement…"; }
-    var accueil = accueilFormulaire();
-    if (!API.enLigne) {
-      var local = lire("corner69.reglages.demo", {}) || {};
-      local.accueil = accueil;
-      ecrire("corner69.reglages.demo", local);
-      ETAT.r = Object.assign({}, ETAT.r || {}, local);
-      dire("Message d’installation enregistré (démo)", "ok");
-      if (b) { b.disabled = false; b.textContent = "Enregistrer le message"; }
-      return;
-    }
-    API.reglagesEcrire({ p_mot_de_passe: mdp(), p_reglages: { accueil: accueil } })
-      .then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.erreur) || "Enregistrement refusé.");
-        return API.reglagesGestion(mdp());
-      }).then(function (r) {
-        if (!r || !r.ok) throw new Error((r && r.erreur) || "Relecture impossible.");
-        ETAT.r = r.reglages || ETAT.r;
-        dire("Message d’installation enregistré", "ok");
-      }).catch(function (e) { dire(e.message, "ko"); })
-      .then(function () { if (b) { b.disabled = false; b.textContent = "Enregistrer le message"; } });
-  }
-
   function enregistrer() {
     var b = $("#rEnregistrer");
     if (b) { b.disabled = true; b.textContent = "Enregistrement…"; }
 
-    var accueil = accueilFormulaire();
+    var accueil = {
+      actif: !!(document.getElementById("aActif") || {}).checked,
+      telegram: !!(document.getElementById("aTelegram") || {}).checked,
+      potato: !!(document.getElementById("aPotato") || {}).checked,
+      delai: Math.max(0, Math.min(30, parseFloat((document.getElementById("aDelai") || {}).value || 3)))
+    };
 
     var charge = {
       p_mot_de_passe: mdp(),
@@ -516,8 +482,7 @@
      ÉVÉNEMENTS
      ======================================================= */
   document.addEventListener("click", function (e) {
-    if (e.target.closest("#rEnregistrer")) { enregistrer(); return; }
-    if (e.target.closest("#aEnregistrer")) { enregistrerAccueil(); return; }
+    if (e.target.closest("#rEnregistrer") || e.target.closest("#aEnregistrer")) { enregistrer(); return; }
     if (e.target.closest("#rChangeMdp")) { changerMdp(); return; }
     if (e.target.closest("#rTest")) { tester(); return; }
 

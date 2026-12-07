@@ -124,10 +124,6 @@
   /* L'ordre de la tournée est celui du commerçant, pas celui des
      dates : il range ses courses comme il veut. */
   function ordonner(liste) {
-    if (API.enLigne) return liste.slice().sort(function (a, b) {
-      return (Number(a.ordre_tournee || 0) - Number(b.ordre_tournee || 0)) ||
-        String(a.cree_le || "").localeCompare(String(b.cree_le || ""));
-    });
     var ordre = {};
     try { ordre = JSON.parse(localStorage.getItem("corner69.ordre.tournee")) || {}; } catch (e) {}
     return liste.slice().sort(function (a, b) {
@@ -162,7 +158,7 @@
           'le client le verra dans son suivi.</div>') +
         '<div class="bloc-champ"><label class="etiquette" for="lMdp">Code livreur</label>' +
           '<input class="champ" id="lMdp" type="password" inputmode="numeric" ' +
-            'autocomplete="off" placeholder="••••••••"></div>' +
+            'autocomplete="off" placeholder="••••"></div>' +
         '<button class="btn btn--accent btn--large" id="lEntrer" type="button">Entrer</button>' +
         (API.enLigne ? '' :
           '<p class="plomb" style="margin-top:12px;font-size:12px;text-align:center">' +
@@ -228,7 +224,7 @@
       return;
     }
     commandesEnLigne().then(function (l) {
-      ETAT.commandes = l;
+      ETAT.commandes = mesCommandes(l, mdp());
       rendre();
     }).catch(function (e) {
       if (/mot de passe|code/i.test(e.message)) { garderMdp(""); rendreConnexion(); }
@@ -332,16 +328,12 @@
      Ils restent dans le navigateur en démonstration, et viendront
      de la base une fois Supabase branché. */
   function motDe(ref) {
-    var commande = ETAT.commandes.filter(function (c) { return c.ref === ref; })[0];
-    if (commande && commande.message_livreur) return commande.message_livreur;
     try {
       var m = JSON.parse(localStorage.getItem("corner69.messages.livreur")) || {};
       return m[ref] || "";
     } catch (e) { return ""; }
   }
   function vehiculeDe(ref) {
-    var commande = ETAT.commandes.filter(function (c) { return c.ref === ref; })[0];
-    if (commande && commande.vehicule) return commande.vehicule;
     try {
       var v = JSON.parse(localStorage.getItem("corner69.vehicule.cmd")) || {};
       return v[ref] || "";

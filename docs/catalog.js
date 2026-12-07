@@ -189,8 +189,8 @@ var CORNER69_REGLAGES = {
   },
   etapes: [
     { cle: "recue",    label: "Commande reçue",          emoji: "🧾", texte: "Nous avons bien reçu votre commande." },
-    { cle: "preparee", label: "En préparation",          emoji: "📦", texte: "Votre commande est en cours de préparation." },
-    { cle: "prete",    label: "Prête / en tournée",      emoji: "🛵", texte: "Votre commande a quitté la boutique." },
+    { cle: "preparee", label: "Commande en préparation", emoji: "📦", texte: "Votre commande est validée par la boutique et en cours de préparation." },
+    { cle: "prete",    label: "Prête / en tournée",      emoji: "🛵", texte: "Votre commande est prête pour la remise ou la suite de son acheminement." },
     { cle: "route",    label: "En route vers vous",      emoji: "🎯", texte: "Le livreur arrive dans quelques minutes." },
     { cle: "livree",   label: "Livrée",                  emoji: "✅", texte: "Commande livrée. Merci et à bientôt !" }
   ],
