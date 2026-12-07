@@ -572,19 +572,44 @@
      l'active dans ses Réglages, et choisit les canaux cités.
      Il ne revient plus une fois fermé.
      ======================================================= */
-  var CLE_ACCUEIL_VU = "corner69.accueil.vu";
+  var CLE_ACCUEIL_VU = "corner69.accueil.v2.vu";
 
   function accueilReglages() {
     var r = (ETAT.reglages && ETAT.reglages.accueil) || null;
-    if (r) return r;
-    try {
-      var reg = JSON.parse(localStorage.getItem("corner69.reglages.demo")) || {};
-      return reg.accueil || { actif: true, telegram: true, potato: false, delai: 3 };
-    } catch (e) { return { actif: true, telegram: true, potato: false, delai: 3 }; }
+    if (!r) {
+      try {
+        var reg = JSON.parse(localStorage.getItem("corner69.reglages.demo")) || {};
+        r = reg.accueil || null;
+      } catch (e) { r = null; }
+    }
+    r = r || {};
+    /* Une ancienne configuration partielle ne doit pas désactiver
+       silencieusement le panneau : seul actif:false le désactive. */
+    return {
+      actif: r.actif !== false,
+      telegram: r.telegram !== false,
+      potato: r.potato !== undefined ? !!r.potato : !!r.pota,
+      delai: r.delai === undefined ? 3 : r.delai
+    };
+  }
+
+  function contexteTelegramActif() {
+    /* Le script Telegram définit aussi un objet WebApp dans certains
+       navigateurs ordinaires. La présence de l'objet ne suffit pas :
+       initData est injecté lorsque la page est réellement ouverte
+       dans une Mini App Telegram. */
+    return !!(tg && typeof tg.initData === "string" && tg.initData.length > 0);
+  }
+
+  function surIOS() {
+    var ua = navigator.userAgent || "";
+    return /iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === "MacIntel" && Number(navigator.maxTouchPoints) > 1);
   }
 
   function surTelephone() {
-    return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
+    return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "") ||
+      (navigator.platform === "MacIntel" && Number(navigator.maxTouchPoints) > 1);
   }
 
   function phraseCanaux(a) {
@@ -606,35 +631,42 @@
   function proposerAccueil() {
     var a = accueilReglages();
     if (!a.actif) return;
-    /* Dans Telegram, la mini app est déjà là : l'invite n'a pas de sens. */
-    if (tg) return;
-    /* Sur ordinateur non plus : la manœuvre est propre au téléphone. */
-    if (!surTelephone()) return;
+    /* Ne pas afficher dans Telegram, où l'application est déjà intégrée. */
+    if (contexteTelegramActif()) return;
+    /* Ne pas proposer l'installation si la boutique est déjà installée. */
+    var dejaInstallee = navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (dejaInstallee || !surTelephone()) return;
     if (lire(CLE_ACCUEIL_VU, false)) return;
 
-    var delai = Math.max(0, Number(a.delai === undefined ? 3 : a.delai)) * 1000;
-    setTimeout(function () {
-      if (lire(CLE_ACCUEIL_VU, false)) return;
+    var delai = Math.max(0, Math.min(30, Number(a.delai === undefined ? 3 : a.delai) || 0)) * 1000;
+    window.setTimeout(function () {
+      if (lire(CLE_ACCUEIL_VU, false) || document.getElementById("accueilInvite")) return;
       var z = document.createElement("div");
       z.className = "accueil-invite";
       z.id = "accueilInvite";
+      z.setAttribute("role", "dialog");
+      z.setAttribute("aria-modal", "true");
+      z.setAttribute("aria-labelledby", "accueilInviteTitre");
+      var ios = surIOS();
       var nom = nomBoutique();
+      var etapes = ios
+        ? '<span><i>1</i><span><b>Partager</b><small>Appuyez sur le bouton Partager dans Safari</small></span></span>' +
+          '<span><i>2</i><span><b>Sur l’écran d’accueil</b><small>Choisissez cette option dans le menu, puis validez avec Ajouter</small></span></span>'
+        : '<span><i>1</i><span><b>Ouvrez le menu du navigateur</b><small>Appuyez sur ⋮ ou sur le bouton de partage</small></span></span>' +
+          '<span><i>2</i><span><b>Ajouter à l’écran d’accueil</b><small>Suivez la confirmation proposée par votre navigateur</small></span></span>';
       z.innerHTML =
         '<div class="accueil-invite__boite">' +
-          '<p class="accueil-invite__titre">Commandez plus vite la prochaine fois</p>' +
-          '<p class="accueil-invite__txt">' +
-            (phraseCanaux(a)
-              ? esc(phraseCanaux(a)) + ' ajoutez ' + esc(nom) + ' à votre écran d\'accueil, ' +
-                'et votre boutique est à un appui.'
-              : 'Ajoutez ' + esc(nom) + ' à votre écran d\'accueil : ' +
-                'votre boutique sera à un appui.') +
-          '</p>' +
-          '<div class="accueil-invite__etapes">' +
-            '<span><i>1</i> Appuyez sur <b>Partager</b> en bas de l\'écran</span>' +
-            '<span><i>2</i> Choisissez <b>Sur l\'écran d\'accueil</b></span>' +
+          '<button class="accueil-invite__fermer" type="button" data-accueil-ok aria-label="Fermer">×</button>' +
+          '<div class="accueil-invite__icone" aria-hidden="true">▣</div>' +
+          '<div class="accueil-invite__contenu">' +
+            '<p class="accueil-invite__titre" id="accueilInviteTitre">Ajouter à l’écran d’accueil</p>' +
+            '<p class="accueil-invite__txt">' +
+              (ios ? 'Sur iPhone / iPad avec Safari :' : 'Pour retrouver ' + esc(nom) + ' directement depuis votre écran d’accueil :') +
+            '</p>' +
+            '<div class="accueil-invite__etapes">' + etapes + '</div>' +
+            '<button class="btn btn--accent accueil-invite__ok" type="button" data-accueil-ok>J’ai compris</button>' +
           '</div>' +
-          '<button class="btn btn--accent" type="button" data-accueil-ok>J\'ai compris</button>' +
-          '<button class="btn btn--fantome" type="button" data-accueil-non>Ne plus afficher</button>' +
         '</div>';
       document.body.appendChild(z);
       requestAnimationFrame(function () { z.classList.add("ouverte"); });

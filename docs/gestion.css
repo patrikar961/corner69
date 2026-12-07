@@ -338,3 +338,56 @@ code{
  .liens{gap:12px 20px}
 }
 @media(prefers-reduced-motion:reduce){.g-onglet,.g-envoi-filtre,.liens a{transition:none!important}}
+
+/* =========================================================
+   PRÉSENTATIONS AU CHOIX DU COMMERÇANT — tableau de bord
+   Les classes ne changent que la présentation, jamais les
+   données ni les actions métier.
+   ========================================================= */
+:root[data-dashboard-layout="neon"] .g-chiffre{
+  border-radius:22px;min-height:124px;
+  background:radial-gradient(120% 130% at 0% 0%,var(--c-lueur),transparent 65%),linear-gradient(145deg,var(--c-carte2),var(--c-carte));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 26px color-mix(in srgb,var(--c-accent) 9%,transparent);
+}
+:root[data-dashboard-layout="neon"] .g-chiffre:nth-child(2n){border-color:color-mix(in srgb,var(--c-accent) 42%,var(--c-bordure))}
+:root[data-dashboard-layout="neon"] .g-onglet{border-radius:16px;padding:11px 16px}
+:root[data-dashboard-layout="neon"] .g-cmd,
+:root[data-dashboard-layout="neon"] .r-bloc{border-radius:20px;box-shadow:0 10px 28px rgba(0,0,0,.16)}
+
+:root[data-dashboard-layout="compact"] .page--gestion{max-width:1120px;padding-top:9px}
+:root[data-dashboard-layout="compact"] .g-tete{margin-bottom:9px}
+:root[data-dashboard-layout="compact"] .g-onglets{gap:5px;margin-bottom:9px}
+:root[data-dashboard-layout="compact"] .g-onglet{padding:7px 10px;font-size:12px}
+:root[data-dashboard-layout="compact"] .g-chiffres{gap:7px}
+:root[data-dashboard-layout="compact"] .g-chiffre{min-height:88px;padding:10px;border-radius:13px}
+:root[data-dashboard-layout="compact"] .g-chiffre b{font-size:clamp(19px,4vw,23px);margin-bottom:5px}
+:root[data-dashboard-layout="compact"] .g-chiffre small{padding-top:5px}
+:root[data-dashboard-layout="compact"] .g-cmd{padding:11px;margin-bottom:8px;border-radius:13px}
+:root[data-dashboard-layout="compact"] .g-filtres{margin-bottom:9px}
+
+:root[data-dashboard-layout="classic"] .g-chiffre{border-radius:var(--r);box-shadow:none}
+:root[data-dashboard-layout="classic"] .g-cmd{border-radius:var(--r)}
+
+:root[data-dashboard-layout="minimal"] .g-chiffre{background:var(--c-carte);box-shadow:none;border-radius:12px;min-height:96px}
+:root[data-dashboard-layout="minimal"] .g-chiffre::after{display:none}
+:root[data-dashboard-layout="minimal"] .g-onglet{border-radius:8px;background:transparent}
+:root[data-dashboard-layout="minimal"] .g-onglet.actif{background:var(--c-accent)}
+:root[data-dashboard-layout="minimal"] .g-cmd{border-radius:12px;box-shadow:none}
+:root[data-dashboard-layout="minimal"] .g-tete{border-bottom:1px solid var(--c-bordure);padding-bottom:12px}
+
+:root[data-dashboard-layout="orders"] .g-onglets [data-onglet="commandes"],
+:root[data-dashboard-layout="orders"] .g-onglets [data-onglet="envois"]{border-color:var(--c-accent)}
+:root[data-dashboard-layout="orders"] .g-cmd{border-left:3px solid var(--c-accent);border-radius:12px}
+:root[data-dashboard-layout="orders"] .g-chiffres{grid-template-columns:repeat(2,minmax(0,1fr))}
+:root[data-dashboard-layout="orders"] .g-chiffre{min-height:88px}
+
+:root[data-dashboard-layout="business"] .g-chiffres{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+:root[data-dashboard-layout="business"] .g-chiffre{min-height:132px;padding:17px;border-radius:18px}
+:root[data-dashboard-layout="business"] .g-chiffre b{font-size:clamp(25px,5.5vw,32px)}
+:root[data-dashboard-layout="business"] .g-hist{padding:12px;border:1px solid var(--c-bordure);border-radius:16px;background:var(--c-carte)}
+
+@media(min-width:760px){
+  :root[data-dashboard-layout="compact"] .g-chiffres{grid-template-columns:repeat(4,minmax(0,1fr))}
+  :root[data-dashboard-layout="orders"] .g-chiffres{grid-template-columns:repeat(4,minmax(0,1fr))}
+  :root[data-dashboard-layout="business"] .g-chiffres{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

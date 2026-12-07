@@ -155,6 +155,9 @@
      ======================================================= */
   function charger() {
     if (!mdp()) { rendreConnexion(); return; }
+    var disposition = "classic";
+    try { disposition = JSON.parse(localStorage.getItem("corner69.dashboard.layout")) || "classic"; } catch (e) {}
+    document.documentElement.setAttribute("data-dashboard-layout", disposition);
     $("#pileGestion").innerHTML =
       '<div class="g-tete">' +
         '<div><p class="g-logo">CORNER<b>69</b></p>' +

@@ -296,8 +296,31 @@
           'Enregistrer le message</button>' +
       '</section>' +
 
+      /* --- Personnalisation de l'espace commerçant -------------- */
+      '<section class="r-bloc r-bloc--accent"><h2 class="r-titre">Personnalisation de l&#39;espace commerçant</h2>' +
+        '<p class="r-aide">Choisissez la présentation de votre tableau de bord. Ce réglage ne modifie ni les commandes, ni les produits, ni les données. Le choix est mémorisé sur cet appareil en attendant le branchement Supabase.</p>' +
+        '<div class="r-dispositions" role="group" aria-label="Choisir la présentation du tableau de bord">' +
+          [
+            ["neon","Néon premium","Noir profond, halos orange et violet","✦"],
+            ["compact","Compact","Plus d’informations, moins de défilement","▤"],
+            ["classic","Classique premium","Cartes élégantes et navigation familière","▦"],
+            ["minimal","Minimaliste","Interface épurée et discrète","◌"],
+            ["orders","Commandes prioritaires","Commandes et envois mis en avant","▣"],
+            ["business","Business","Chiffres et activité au premier plan","▥"]
+          ].map(function (v) {
+            var active = lire("corner69.dashboard.layout", "classic") === v[0];
+            return '<button class="r-disposition" type="button" data-dashboard-layout="' + v[0] + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+              '<span class="r-disposition__visuel r-disposition__visuel--' + v[0] + '"><i></i><i></i><i></i><i></i></span>' +
+              '<b>' + v[1] + '</b><small>' + v[2] + '</small>' +
+              '<span class="r-disposition__choix">' + (active ? '✓ Sélectionné' : 'Choisir ce style') + '</span>' +
+            '</button>';
+          }).join("") +
+        '</div>' +
+        '<p class="r-aide" id="rDispositionEtat" aria-live="polite">Le style sélectionné sera appliqué à la prochaine ouverture de l’espace Gestion.</p>' +
+      '</section>' +
+
       /* --- Apparence + compte ---------------------------------- */
-      '<section class="r-bloc"><h2 class="r-titre">Apparence</h2>' +
+      '<section class="r-bloc"><h2 class="r-titre">Apparence de la boutique</h2>' +
         '<div class="bloc-champ">' +
           '<label class="etiquette" for="rTheme">Thème — ' +
             (window.Corner69Theme ? window.Corner69Theme.ordre.length : 0) + ' palettes</label>' +
@@ -485,6 +508,21 @@
     if (e.target.closest("#rEnregistrer") || e.target.closest("#aEnregistrer")) { enregistrer(); return; }
     if (e.target.closest("#rChangeMdp")) { changerMdp(); return; }
     if (e.target.closest("#rTest")) { tester(); return; }
+    var disposition = e.target.closest("[data-dashboard-layout]");
+    if (disposition) {
+      var choix = disposition.getAttribute("data-dashboard-layout");
+      try { localStorage.setItem("corner69.dashboard.layout", JSON.stringify(choix)); } catch (err) {}
+      $$("[data-dashboard-layout]").forEach(function (b) {
+        var actif = b.getAttribute("data-dashboard-layout") === choix;
+        b.setAttribute("aria-pressed", actif ? "true" : "false");
+        var etiquette = b.querySelector(".r-disposition__choix");
+        if (etiquette) etiquette.textContent = actif ? "✓ Sélectionné" : "Choisir ce style";
+      });
+      var etat = $("#rDispositionEtat");
+      if (etat) etat.textContent = "Style enregistré sur cet appareil. Ouvrez Gestion pour voir le résultat.";
+      dire("Présentation du tableau de bord mise à jour", "ok");
+      return;
+    }
 
   });
 
