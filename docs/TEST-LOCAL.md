@@ -29,6 +29,10 @@ Ces codes sont uniquement des codes de démonstration publics. Ils ne constituen
 8. Revenir dans Gestion → Livreurs, désactiver ou supprimer le livreur : les commandes doivent redevenir non affectées.
 9. Actualiser chaque page et vérifier que les données locales restent présentes.
 10. Refaire le parcours avec Meet-up et Envoi pour vérifier que ces modes ne sont pas envoyés par erreur dans la tournée locale.
+11. Dans Gestion → Envois, retrouver les commandes en mode colis et vérifier les filtres : à préparer, prêts, expédiés et livrés.
+12. Pour un envoi déclaré payé, confirmer le paiement puis faire avancer les étapes jusqu'à « Expédié » et « Livré ». Vérifier qu'un colis non payé ne peut pas être marqué expédié.
+13. Vérifier les coordonnées, l'adresse d'envoi et le contenu du colis depuis la carte dédiée.
+14. Répéter la vérification à 390 px, 820 px et sur un écran large : aucun débordement horizontal ne doit apparaître.
 
 ## Limites de certification
 
@@ -37,4 +41,5 @@ Ces codes sont uniquement des codes de démonstration publics. Ils ne constituen
 - Les identifiants de démonstration sont visibles dans le code.
 - Les appels WhatsApp ouvrent l'application ou le site WhatsApp : l'utilisateur doit confirmer l'envoi.
 - Aucune opération de paiement réel n'est effectuée.
+- La rubrique Envois pilote les étapes existantes de la commande. Le schéma actuel ne contient pas de champs transporteur / numéro de suivi externe ; aucun numéro de suivi n'est donc inventé ou affiché.
 - L'authentification, les politiques RLS, les RPC et la synchronisation multi-appareils ne peuvent être validées qu'après branchement Supabase.

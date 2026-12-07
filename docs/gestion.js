@@ -20,7 +20,8 @@
     avis: [],
     produits: [],
     parrainage: null,
-    onglet: "commandes"
+    onglet: "commandes",
+    filtreEnvoi: "tous"
   };
   var CLE_MDP = "corner69.gestion.mdp";
   var DEMO_MDP = "corner69";
@@ -166,6 +167,7 @@
         '<button class="g-onglet" data-onglet="avis" type="button">Avis</button>' +
         '<button class="g-onglet" data-onglet="catalogue" type="button">Catalogue</button>' +
         '<button class="g-onglet" data-onglet="livreurs" type="button">Livreurs</button>' +
+        '<button class="g-onglet" data-onglet="envois" type="button">📦 Envois</button>' +
         '<button class="g-onglet" data-onglet="crypto" type="button">Règlement</button>' +
         '<button class="g-onglet" data-onglet="parrainage" type="button">Parrainage</button>' +
         '<a class="g-onglet" href="reglages.html">Réglages</a>' +
@@ -223,6 +225,7 @@
     if (ETAT.onglet === "avis") rendreAvis();
     if (ETAT.onglet === "catalogue") rendreEditeur();
     if (ETAT.onglet === "livreurs") rendreLivreurs();
+    if (ETAT.onglet === "envois") rendreEnvois();
     if (ETAT.onglet === "crypto") { $("#gCorpsGestion").innerHTML = blocCrypto(); }
     if (ETAT.onglet === "parrainage") rendreParrainage();
   }
@@ -529,6 +532,103 @@
       rendre();
       dire(ref + " archivée", "ok");
     }).catch(function (e) { dire(e.message, "ko"); });
+  }
+
+  /* =======================================================
+     VUE : ENVOIS POSTAUX
+     Les envois réutilisent les étapes de commande existantes :
+     0 reçue, 1 préparation, 2 prête à expédier, 3 expédiée,
+     4 livrée. Aucun champ de suivi transporteur n'est inventé.
+     ======================================================= */
+  function rendreEnvois() {
+    var tous = ETAT.commandes.filter(function (c) {
+      return c.mode === "envoi" && c.statut !== "archivee" && c.statut !== "annulee";
+    });
+    var compte = {
+      tous: tous.length,
+      a_preparer: tous.filter(function (c) { return Number(c.etape || 0) <= 1; }).length,
+      prets: tous.filter(function (c) { return Number(c.etape || 0) === 2; }).length,
+      expedies: tous.filter(function (c) { return Number(c.etape || 0) === 3; }).length,
+      livres: tous.filter(function (c) { return Number(c.etape || 0) >= 4; }).length
+    };
+    var filtres = [
+      ["tous", "Tous les envois", compte.tous],
+      ["a_preparer", "À préparer", compte.a_preparer],
+      ["prets", "Prêts à expédier", compte.prets],
+      ["expedies", "Expédiés", compte.expedies],
+      ["livres", "Livrés", compte.livres]
+    ];
+    var l = tous.filter(function (c) {
+      var e = Number(c.etape || 0);
+      if (ETAT.filtreEnvoi === "a_preparer") return e <= 1;
+      if (ETAT.filtreEnvoi === "prets") return e === 2;
+      if (ETAT.filtreEnvoi === "expedies") return e === 3;
+      if (ETAT.filtreEnvoi === "livres") return e >= 4;
+      return true;
+    }).sort(function (a, b) {
+      return String(b.cree_le || "").localeCompare(String(a.cree_le || ""));
+    });
+    var nomsEtapes = ["Commande reçue", "En préparation", "Prêt à expédier", "Expédié", "Livré"];
+
+    var html = '<section class="g-envois-intro">' +
+      '<div><span class="g-envois-kicker">LOGISTIQUE · COLIS</span>' +
+      '<h2>Gestion des envois</h2>' +
+      '<p>Suivez la préparation et l’expédition des commandes envoyées par colis.</p></div>' +
+      '<div class="g-envois-total"><b>' + compte.tous + '</b><span>envoi' + (compte.tous > 1 ? 's' : '') + '</span></div>' +
+      '</section>' +
+      '<div class="g-envois-stats">' +
+        '<div><b>' + compte.a_preparer + '</b><span>À préparer</span></div>' +
+        '<div><b>' + compte.prets + '</b><span>Prêts</span></div>' +
+        '<div><b>' + compte.expedies + '</b><span>Expédiés</span></div>' +
+        '<div><b>' + compte.livres + '</b><span>Livrés</span></div>' +
+      '</div>' +
+      '<div class="g-envois-filtres" role="group" aria-label="Filtrer les envois">' +
+        filtres.map(function (f) {
+          return '<button type="button" class="g-envoi-filtre' + (ETAT.filtreEnvoi === f[0] ? ' actif' : '') +
+            '" data-envoifiltre="' + f[0] + '" aria-pressed="' + (ETAT.filtreEnvoi === f[0] ? 'true' : 'false') + '">' +
+            f[1] + '<span>' + f[2] + '</span></button>';
+        }).join('') +
+      '</div>';
+
+    if (!l.length) {
+      html += '<div class="g-envois-vide"><span>📦</span><b>Aucun envoi dans cette catégorie</b>' +
+        '<p>Les commandes en mode envoi apparaîtront ici dès leur création.</p></div>';
+    } else {
+      html += '<div class="g-envois-liste">' + l.map(function (c) {
+        var e = Math.max(0, Math.min(4, Number(c.etape || 0)));
+        var paye = c.paye_etat === 'recu';
+        var paiement = libellePaie(c);
+        var articles = (c.articles || []).map(function (a) {
+          return '<li><b>' + esc(a.qte || 1) + ' ×</b> ' + esc(a.nom || 'Article') +
+            (a.option ? ' <span>(' + esc(a.option) + ')</span>' : '') + '</li>';
+        }).join('');
+        html += '<article class="g-envoi-card">' +
+          '<header class="g-envoi-card__head"><div><span class="g-envoi-ref">' + esc(c.ref) + '</span>' +
+          '<span class="g-envoi-date">Reçu le ' + esc(heure(c.cree_le)) + '</span></div>' +
+          '<strong>' + euros(c.total) + '</strong></header>' +
+          '<div class="g-envoi-badges"><span class="g-envoi-status g-envoi-status--' + e + '">' + esc(nomsEtapes[e]) + '</span>' +
+          '<span class="g-envoi-payment ' + (paye ? 'is-paid' : 'is-pending') + '">' + esc(paiement) + '</span></div>' +
+          '<div class="g-envoi-progress" aria-label="Étape ' + (e + 1) + ' sur 5">' +
+            [0,1,2,3,4].map(function (n) { return '<i class="' + (n <= e ? 'fait' : '') + '"></i>'; }).join('') +
+          '</div>' +
+          '<div class="g-envoi-details"><div><span>DESTINATAIRE</span><b>' + esc(c.client_nom || 'Client') + '</b>' +
+          '<a href="tel:' + esc(c.client_tel || '') + '">' + esc(c.client_tel || 'Téléphone non renseigné') + '</a></div>' +
+          '<div><span>ADRESSE D’ENVOI</span><b>' + esc(c.adresse || 'Adresse non renseignée') + '</b>' +
+          '<small>' + esc([c.code_postal, c.ville].filter(Boolean).join(' ')) + '</small></div></div>' +
+          '<details class="g-envoi-articles"><summary>Voir le contenu du colis</summary><ul>' + (articles || '<li>Articles non détaillés</li>') + '</ul>' +
+          (c.note ? '<p>Note client : ' + esc(c.note) + '</p>' : '') + '</details>' +
+          '<footer class="g-envoi-actions">' +
+            '<button class="btn btn--fantome btn--mini" type="button" data-rec="' + esc(c.ref) + '" data-sens="-1"' + (e === 0 ? ' disabled' : '') + '>← Retour</button>' +
+            (c.paye_etat === 'declare' ? '<button class="btn btn--fantome btn--mini" type="button" data-precu="' + esc(c.ref) + '">Confirmer le paiement</button>' : '') +
+            '<button class="btn btn--accent btn--mini" type="button" data-rec="' + esc(c.ref) + '" data-sens="1"' +
+              (e === 4 || (e >= 1 && !paye) ? ' disabled' : '') + '>' +
+              (e === 0 ? 'Commencer la préparation →' : e === 1 ? 'Colis prêt →' : e === 2 ? 'Marquer expédié →' : e === 3 ? 'Confirmer livré →' : 'Terminé') + '</button>' +
+          '</footer>' +
+          (!paye && e >= 1 ? '<p class="g-envoi-warning">Le paiement doit être confirmé avant le passage à l’expédition.</p>' : '') +
+          '</article>';
+      }).join('') + '</div>';
+    }
+    $("#gCorpsGestion").innerHTML = html;
   }
 
   /* =======================================================
@@ -1427,6 +1527,9 @@
 
     var ong = t.closest("[data-onglet]");
     if (ong) { ETAT.onglet = ong.getAttribute("data-onglet"); rendre(); return; }
+
+    var ef = t.closest("[data-envoifiltre]");
+    if (ef) { ETAT.filtreEnvoi = ef.getAttribute("data-envoifiltre"); rendreEnvois(); return; }
 
     var f = t.closest("[data-gfiltre]");
     if (f) { ETAT.filtre = f.getAttribute("data-gfiltre"); rendreCommandes(); return; }

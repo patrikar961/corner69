@@ -106,3 +106,41 @@ Limite : les affectations et l'ordre du vendeur sont encore stockés en localSto
 ### Limites avant présentation commerciale
 
 Cette V9 est une **démo locale de recette**, pas une version de production. Les codes `corner69` et `1234` restent publics. Les notes livreur-client sont locales et ne partent pas vers un appareil client distinct. Les chiffres et commandes de démonstration peuvent être fictifs. Aucun paiement, notification distante, accès sécurisé ou contrôle RLS ne peut être certifié avant la configuration Supabase et les essais réels.
+
+## Correctifs ciblés V10 — design adaptatif et gestion des envois — 7 décembre 2026
+
+### Corrections apportées
+
+- **Nouvelle rubrique Gestion → Envois** : séparation explicite des colis et des tournées de livraison locale, sans modifier les rubriques métier existantes.
+- **Pilotage des statuts d'envoi** : filtres « À préparer », « Prêts à expédier », « Expédiés » et « Livrés » ; affichage de l'étape, du destinataire, du téléphone, de l'adresse, du contenu du colis et du paiement.
+- **Actions de gestion** : retour d'étape, progression du colis, confirmation du paiement déclaré et clôture de la livraison. Les transitions réutilisent les règles existantes, notamment le blocage de l'expédition si le paiement n'est pas confirmé.
+- **Design** : modernisation ciblée des cartes, indicateurs, navigation, filtres, formulaires et espacements. La structure des espaces, les rubriques métier, le thème sombre/ambre et les références aux médias du catalogue sont conservés.
+- **Responsive** : points de rupture adaptés aux mobiles, tablettes et grands écrans ; largeur de gestion élargie sur ordinateur ; fiches produits/livreurs de gestion réorganisées pour éviter les colonnes comprimées.
+- **Documentation** : scénario de recette dédié aux envois ajouté.
+
+### Contrôles effectués
+
+- `node --check` sur tous les scripts JavaScript : réussi.
+- `tests-local.py` : réussi, y compris les contrôles statiques de la rubrique Envois, de ses filtres, des statuts et du contrôle de paiement.
+- Équilibre des accolades CSS : réussi.
+- Tentative de test navigateur automatisé sur 390 px, 820 px et 1440 px : bloquée par l'environnement (`ERR_BLOCKED_BY_ADMINISTRATOR`). Aucun rendu visuel réel n'est donc certifié dans cet environnement.
+
+### Limites connues
+
+- Le schéma de commandes actuel ne contient pas de champs `transporteur`, `numéro de suivi` ou `lien de suivi externe`. La rubrique permet de piloter les étapes d'envoi existantes, mais ne prétend pas gérer un suivi transporteur externe. Si cette fonction est souhaitée, elle nécessitera une évolution explicite du modèle local puis du schéma Supabase.
+- La rubrique Envois utilise les étapes de commande déjà existantes ; elle ne crée pas un deuxième statut indépendant qui risquerait de diverger du suivi client.
+- Le ZIP de référence ne contient pas de photothèque réelle distincte ; les références et médias déjà présents dans le catalogue n'ont pas été remplacés. Vérifier les médias réels dans le dossier source complet avant publication.
+- Les fonctions de paiement, notifications distantes, authentification, RLS et synchronisation multi-appareils restent non validées tant que Supabase n'est pas branché.
+
+### Matrice V10
+
+| Domaine | État | Motif |
+|---|---|---|
+| Scripts JavaScript | VALIDÉ | Syntaxe vérifiée |
+| Tests statiques locaux | VALIDÉ | Script de régression réussi |
+| Rubrique Gestion → Envois | PARTIELLEMENT VALIDÉ | Rendu et actions codés ; test navigateur bloqué |
+| Statuts et garde-fou paiement | PARTIELLEMENT VALIDÉ | Réutilise les règles existantes ; parcours visuel non exécuté |
+| Design adaptatif | PARTIELLEMENT VALIDÉ | CSS responsive ajouté ; contrôle visuel sur appareils requis |
+| Médias et identité visuelle | PARTIELLEMENT VALIDÉ | Références préservées ; photothèque réelle absente de l'archive |
+| Suivi transporteur externe | NON VALIDÉ / NON IMPLÉMENTÉ | Champs absents du modèle actuel |
+| Supabase, RLS et multi-appareils | NON VALIDÉ | Branchement reporté volontairement |
