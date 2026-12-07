@@ -7,7 +7,7 @@
 //  DÉPLOIEMENT
 //    supabase functions deploy notify --no-verify-jwt
 //    supabase secrets set TELEGRAM_TOKEN="8123456789:AAE..."
-//    supabase secrets set TELEGRAM_CHAT="-1001234567890"
+//    supabase secrets set TELEGRAM_CHAT="-1001234567890" (secours facultatif)
 //
 //  Le jeton du bot vit DANS LES SECRETS SUPABASE, jamais dans
 //  le dépôt ni dans config.js. C'est la règle de base.
@@ -26,20 +26,33 @@ const CLE_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 /** Les canaux allumés de la boutique, lus en base à chaque appel.
  *  On ne notifie qu'un canal REMPLI et ALLUMÉ : deux conditions,
  *  pas une. Un numéro saisi mais éteint ne déclenche rien. */
-async function canauxActifs(): Promise<Array<Record<string, unknown>>> {
-  if (!SUPA || !CLE_SERVICE) return [];
+async function reglagesNotification(): Promise<{ contact: Array<Record<string, unknown>>; notif: Record<string, unknown> }> {
+  if (!SUPA || !CLE_SERVICE) return { contact: [], notif: {} };
   try {
-    const r = await fetch(`${SUPA}/rest/v1/reglages?select=contact&id=eq.boutique&limit=1`, {
+    const r = await fetch(`${SUPA}/rest/v1/reglages?select=contact,notif&id=eq.boutique&limit=1`, {
       headers: { apikey: CLE_SERVICE, Authorization: `Bearer ${CLE_SERVICE}` },
     });
     const l = await r.json();
-    const contact = Array.isArray(l) && l[0] ? l[0].contact : [];
-    if (!Array.isArray(contact)) return [];
-    return contact.filter((c: any) => c && c.actif && c.valeur && String(c.valeur).length);
+    const ligne = Array.isArray(l) && l[0] ? l[0] : {};
+    return {
+      contact: Array.isArray(ligne.contact) ? ligne.contact.filter((c: any) => c && c.famille === "notif" && c.actif && c.valeur && String(c.valeur).length) : [],
+      notif: ligne.notif && typeof ligne.notif === "object" && !Array.isArray(ligne.notif) ? ligne.notif : {},
+    };
   } catch (e) {
-    console.error("Lecture des canaux impossible", e);
-    return [];
+    console.error("Lecture des réglages de notification impossible", e);
+    return { contact: [], notif: {} };
   }
+}
+
+async function canauxActifs(): Promise<Array<Record<string, unknown>>> {
+  return (await reglagesNotification()).contact;
+}
+
+async function destinationTelegram(): Promise<string> {
+  const r = await reglagesNotification();
+  const saisie = String(r.notif.telegram_chat_id ?? "").trim();
+  // Un chat_id Telegram est numérique (les groupes commencent souvent par -100).
+  return /^-?\d+$/.test(saisie) ? saisie : SALON;
 }
 
 /** Construit le lien cliquable d'un canal, depuis son type
@@ -111,11 +124,11 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  if (!JETON || !SALON) {
-    // On répond 200 : un secret manquant ne doit pas faire
-    // boucler le webhook de Supabase à l'infini.
-    console.error("TELEGRAM_TOKEN ou TELEGRAM_CHAT manquant.");
-    return new Response(JSON.stringify({ ok: false, erreur: "secrets manquants" }), { status: 200 });
+  if (!JETON) {
+    // Le token est obligatoire ; la destination peut être renseignée
+    // par le commerçant dans les réglages, avec SALON en secours.
+    console.error("TELEGRAM_TOKEN manquant.");
+    return new Response(JSON.stringify({ ok: false, erreur: "TELEGRAM_TOKEN manquant" }), { status: 200 });
   }
 
   let corps: any = {};
@@ -132,16 +145,22 @@ Deno.serve(async (req: Request) => {
   // au lieu de laisser croire que le message est parti.
   if (corps.type === "test") {
     const canaux = await canauxActifs();
+    const destination = String(corps.telegram_chat_id ?? "").trim() || await destinationTelegram();
     const verdicts: Array<Record<string, string>> = [];
+    let telegramTeste = false;
+    if (destination && JETON) {
+      const r = await envoyer(`✈️ Test CORNER69 — le canal Telegram fonctionne.\nReçu depuis la page Réglages.`, destination);
+      telegramTeste = true;
+      verdicts.push({ nom: "Telegram", cle: "telegram", etat: r.ok ? "parti" : "echec", message: r.ok ? "message accepté par Telegram sur la destination configurée" : `Telegram a refusé le message (${r.status})` });
+    }
     for (const c of canaux as any[]) {
       const nom = String(c.nom || c.cle);
       if (c.type === "telegram") {
-        const r = await envoyer(`✈️ Test CORNER69 — le canal Telegram fonctionne.\nReçu depuis la page Réglages.`);
-        verdicts.push({
-          nom, cle: c.cle,
-          etat: r.ok ? "parti" : "echec",
-          message: r.ok ? "message envoyé sur votre salon" : `refus de Telegram (${r.status})`,
-        });
+        if (!telegramTeste) {
+          const r = await envoyer(`✈️ Test CORNER69 — le canal Telegram fonctionne.\nReçu depuis la page Réglages.`, destination);
+          verdicts.push({ nom, cle: c.cle, etat: r.ok ? "parti" : "echec", message: r.ok ? "message accepté par Telegram sur la destination configurée" : `refus de Telegram (${r.status})` });
+          telegramTeste = true;
+        }
       } else {
         verdicts.push({
           nom, cle: c.cle, etat: "compte",
@@ -149,6 +168,7 @@ Deno.serve(async (req: Request) => {
         });
       }
     }
+    if (!telegramTeste && !destination) verdicts.push({ nom: "Telegram", cle: "telegram", etat: "echec", message: "Aucun chat ID Telegram configuré." });
     return new Response(JSON.stringify({ ok: true, verdicts }), {
       headers: { "Content-Type": "application/json" },
     });
@@ -199,7 +219,12 @@ Deno.serve(async (req: Request) => {
   }
 
   if (texte) {
-    const r = await envoyer(texte);
+    const destination = await destinationTelegram();
+    if (!destination) {
+      console.error("Aucun chat ID Telegram configuré pour la boutique.");
+      return new Response(JSON.stringify({ ok: false, erreur: "destination Telegram manquante" }), { status: 200 });
+    }
+    const r = await envoyer(texte, destination);
     if (!r.ok) {
       console.error("Telegram a répondu", r.status, await r.text());
       return new Response(JSON.stringify({ ok: false, statut: r.status }), { status: 200 });
