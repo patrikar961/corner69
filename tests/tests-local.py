@@ -25,6 +25,12 @@ for key in ('ca', 'toutes', 'attente', 'livree'):
     assert f'data-gcarte="{key}"' in gestion
 assert 'closest("[data-gcarte]")' in gestion
 
+# La gestion dispose d'une rubrique dédiée aux envois et de filtres par étape.
+for token in ('data-onglet=\"envois\"', 'function rendreEnvois()', 'data-envoifiltre', 'Prêt à expédier', 'Marquer expédié', 'Confirmer livré'):
+    assert token in gestion, f'gestion des envois incomplète : {token}'
+assert 'c.mode === \"envoi\"' in gestion
+assert 'data-precu' in gestion
+
 # Affectation stricte et libération lors de désactivation/suppression.
 assert 'function mesCommandes(liste, monCode)' in livreur
 assert 'a[c.ref] === monCode' in livreur
@@ -45,6 +51,7 @@ for token in ('Meet-up', 'Livraison', 'Envoi'):
 print('PASS — scripts locaux référencés présents')
 print('PASS — Supabase non configuré par défaut')
 print('PASS — quatre indicateurs du tableau de bord cliquables')
+print('PASS — rubrique Envois, filtres, statuts et contrôle du paiement présents')
 print('PASS — affectations livreur filtrées et libérées à la désactivation/suppression')
 print('PASS — notes livreur → client enregistrées et rendues dans le suivi')
 print('PASS — libellés des trois modes de service présents')
