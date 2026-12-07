@@ -84,6 +84,8 @@ create table if not exists public.commandes (
   codes_pcs       text not null default '',          -- codes de coupon, masqués en gestion
   hash_crypto     text not null default '',          -- hash de transaction
   message_livreur text not null default '',
+  contact_canal   text not null default '',          -- whatsapp | phone | telegram | sms | ''
+  contact_valeur  text not null default '',          -- numéro ou identifiant donné par le client
   supprime_le     timestamptz,
   cree_le         timestamptz not null default now(),
   maj_le          timestamptz not null default now()
@@ -220,6 +222,16 @@ create table if not exists public.livreurs (
   actif       boolean not null default true,
   cree_le     timestamptz not null default now()
 );
+
+-- Affectation persistante : la tournée n'est jamais déduite d'un
+-- code local au navigateur. Les champs sont compatibles avec une
+-- migration progressive des installations V7 existantes.
+alter table public.commandes add column if not exists livreur_code text not null default '';
+alter table public.commandes add column if not exists tournee_position integer not null default 0;
+create index if not exists commandes_livreur_tournee_idx
+  on public.commandes (livreur_code, tournee_position, cree_le)
+  where supprime_le is null and mode = 'livraison';
+
 
 -- --- Journal des envois Telegram ratés ----------------------
 create table if not exists public.envois_rates (
@@ -618,6 +630,10 @@ $$;
 -- Création d'une commande. Le total est RECALCULÉ ici à partir
 -- du catalogue : si un client trafique le prix dans le WebView,
 -- la commande est enregistrée avec le vrai prix.
+alter table public.commandes add column if not exists contact_canal  text not null default '';
+alter table public.commandes add column if not exists contact_valeur text not null default '';
+-- l'ancienne signature est retirée pour éviter toute ambiguïté d'appel
+drop function if exists public.creer_commande(jsonb,text,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text);
 create or replace function public.creer_commande(
   p_articles    jsonb,
   p_client_nom  text,
@@ -633,7 +649,9 @@ create or replace function public.creer_commande(
   p_total       numeric default 0,
   p_telegram    text default '',
   p_paiement    text default 'especes',
-  p_code_parrain text default ''
+  p_code_parrain text default '',
+  p_contact_canal text default '',
+  p_contact_valeur text default ''
 ) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   c public.commandes%rowtype;
@@ -757,7 +775,7 @@ begin
   insert into public.commandes (
     client_nom, client_tel, telegram_id, adresse, code_postal, ville,
     mode, creneau, articles, sous_total, frais, total, note, etape,
-    paiement, paye_etat
+    paiement, paye_etat, contact_canal, contact_valeur
   ) values (
     trim(p_client_nom), trim(p_client_tel), coalesce(p_telegram,''),
     trim(p_adresse), coalesce(p_code_postal,''), coalesce(p_ville,''),
@@ -770,7 +788,9 @@ begin
       when p_paiement in ('especes','crypto','pcs','virement') then p_paiement
       else 'especes'
     end,
-    'attendu'
+    'attendu',
+    case when p_contact_canal in ('whatsapp','phone','telegram','sms') then p_contact_canal else '' end,
+    left(coalesce(p_contact_valeur,''), 80)
   ) returning * into c;
 
   -- Un envoi ne se règle pas en espèces à la livraison, et une
@@ -1546,6 +1566,7 @@ begin
       from public.commandes
      where supprime_le is null
        and mode = 'livraison'
+       and livreur_code = l.code
        and statut <> 'annulee'
        and (etape < 4 or (etape = 4 and cree_le > now() - interval '1 day'))
   ) x;
@@ -1570,6 +1591,9 @@ begin
   select * into c from public.commandes where ref = upper(trim(p_ref)) and supprime_le is null;
   if not found then
     return jsonb_build_object('ok', false, 'erreur', 'Commande introuvable.');
+  end if;
+  if c.mode <> 'livraison' or c.livreur_code is distinct from l.code then
+    return jsonb_build_object('ok', false, 'erreur', 'Cette commande ne vous est pas attribuée.');
   end if;
   if c.etape >= 4 then
     return jsonb_build_object('ok', false, 'erreur', 'Cette commande est déjà livrée.');
