@@ -73,18 +73,12 @@
      ======================================================= */
 
   /* --- Mode démo : les commandes de ce navigateur ---------- */
-  /* Chaque livreur a son espace : il ne voit que les commandes
-     que le commerçant lui a assignées. Sans assignation, il voit
-     tout, pour ne pas laisser une boutique sans solution. */
+  /* Isolation stricte : aucune commande n'est visible tant
+     qu'elle n'a pas été explicitement affectée à ce code livreur. */
   function mesCommandes(liste, monCode) {
     var a = {};
     try { a = JSON.parse(localStorage.getItem("corner69.assignations")) || {}; } catch (e) {}
-    var auMoinsUneAssignation = liste.some(function (c) { return !!a[c.ref]; });
-    /* En mode vierge, tout reste visible pour permettre une première
-       démonstration. Dès qu'une tournée est répartie, chacun ne voit
-       strictement que les commandes qui lui sont attribuées. */
-    if (!auMoinsUneAssignation) return liste;
-    return liste.filter(function (c) { return a[c.ref] === monCode; });
+    return liste.filter(function (c) { return !!a[c.ref] && a[c.ref] === monCode; });
   }
 
   function commandesDemo() {
@@ -279,6 +273,29 @@
     '</div>';
   }
 
+  /* Notes envoyées par le livreur au client — mode démo local.
+     Elles sont partagées entre les pages du même navigateur/origine. */
+  var CLE_NOTES_CLIENT = "corner69.notes.client";
+  function lireNotesClient(ref) {
+    var toutes = lire(CLE_NOTES_CLIENT, {}) || {};
+    return Array.isArray(toutes[ref]) ? toutes[ref] : [];
+  }
+  function envoyerNoteClient(ref, texte) {
+    texte = String(texte || "").trim().slice(0, 400);
+    if (!texte) { dire("Écrivez un message avant de l'envoyer.", "ko"); return; }
+    var toutes = lire(CLE_NOTES_CLIENT, {}) || {};
+    var liste = Array.isArray(toutes[ref]) ? toutes[ref] : [];
+    liste.push({ texte: texte, livreur: "Livreur", date: new Date().toISOString() });
+    toutes[ref] = liste.slice(-30);
+    try {
+      localStorage.setItem(CLE_NOTES_CLIENT, JSON.stringify(toutes));
+      dire("Message ajouté au suivi client.", "ok");
+      rendre();
+    } catch (e) {
+      dire("Impossible d'enregistrer le message sur cet appareil.", "ko");
+    }
+  }
+
   function carte(c, rang) {
     var i = Number(c.etape || 0);
     var adresse = [c.adresse, c.code_postal, c.ville].filter(Boolean).join(", ");
@@ -312,6 +329,13 @@
           }).join("<br>") + '</div>'
         : "") +
       (window.Corner69Nav ? window.Corner69Nav.boutons(c) : "") +
+      (!API.enLigne ? '<div class="bloc-champ" style="margin-top:11px">' +
+        '<label class="etiquette" for="noteClient-' + esc(c.ref) + '">Message à transmettre au client</label>' +
+        '<textarea class="champ" id="noteClient-' + esc(c.ref) + '" rows="2" maxlength="400" ' +
+          'placeholder="Je suis arrivé devant votre immeuble…"></textarea>' +
+        '<button class="btn btn--fantome btn--mini" type="button" data-note-client="' + esc(c.ref) + '">Envoyer dans le suivi client</button>' +
+        '<small class="r-aide">En démo, le message apparaît dans le suivi sur ce même navigateur.</small>' +
+      '</div>' : '') +
       '<div class="g-cmd__actions">' +
         (i < 2
           ? '<span class="g-cmd__heure">En attente de préparation par la boutique</span>'
@@ -389,6 +413,14 @@
   document.addEventListener("click", function (e) {
     var ong = e.target.closest("[data-onglet]");
     if (ong) { ETAT.onglet = ong.getAttribute("data-onglet"); rendre(); return; }
+    var noteBtn = e.target.closest("[data-note-client]");
+    if (noteBtn) {
+      var refNote = noteBtn.getAttribute("data-note-client");
+      var carteNote = noteBtn.closest(".g-cmd");
+      var champNote = carteNote && carteNote.querySelector("textarea");
+      envoyerNoteClient(refNote, champNote ? champNote.value : "");
+      return;
+    }
     var lv = e.target.closest("[data-livre]");
     if (lv) { marquer(lv.getAttribute("data-livre"), Number(lv.getAttribute("data-etape"))); return; }
   });

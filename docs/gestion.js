@@ -231,6 +231,10 @@
      VUE : COMMANDES
      ======================================================= */
   function listeFiltree() {
+    /* Le chiffre d'affaires actuel additionne les commandes non archivées.
+       Le raccourci CA ouvre donc exactement cet ensemble, sans prétendre
+       distinguer les paiements encaissés des paiements en attente. */
+    if (ETAT.filtre === "ca") return ETAT.commandes;
     if (ETAT.filtre === "toutes") return ETAT.commandes;
     if (ETAT.filtre === "en_cours") return ETAT.commandes.filter(function (c) { return c.statut === "en_cours"; });
     if (ETAT.filtre === "attente") return ETAT.commandes.filter(function (c) { return Number(c.etape) === 0; });
@@ -309,12 +313,15 @@
     var enAttente = ETAT.commandes.filter(function (c) { return Number(c.etape) === 0; }).length;
 
     $("#gCorpsGestion").innerHTML =
-      (enAttente
+      (enAttente && (ETAT.filtre === "toutes" || ETAT.filtre === "attente")
         ? '<div class="bandeau bandeau--accent">' + enAttente + ' commande' + (enAttente > 1 ? "s" : "") +
           ' à préparer.</div>'
         : "") +
+      (ETAT.filtre === "ca"
+        ? '<div class="bandeau bandeau--accent">Commandes prises en compte dans le chiffre d\'affaires affiché. Le total actuel additionne les commandes non archivées, indépendamment de leur statut de paiement.</div>'
+        : "") +
       '<div class="g-filtres">' +
-        [["toutes", "Toutes"], ["attente", "À préparer"], ["en_cours", "En cours"], ["livree", "Livrées"]]
+        [["toutes", "Toutes"], ["ca", "Incluses dans le CA"], ["attente", "À préparer"], ["en_cours", "En cours"], ["livree", "Livrées"]]
           .map(function (f) {
             return '<button class="puce" type="button" data-gfiltre="' + f[0] + '" aria-pressed="' +
               (ETAT.filtre === f[0] ? "true" : "false") + '">' + f[1] + '</button>';
@@ -538,11 +545,15 @@
     var maxCa = jours.reduce(function (m, j) { return Math.max(m, Number(j.ca) || 0); }, 1);
 
     $("#gCorpsGestion").innerHTML =
-      '<div class="g-chiffres">' +
-        '<div class="g-chiffre"><b>' + euros(c.chiffre) + '</b><span>Chiffre d\'affaires</span></div>' +
-        '<div class="g-chiffre"><b>' + (c.commandes || 0) + '</b><span>Commandes</span></div>' +
-        '<div class="g-chiffre"><b>' + (c.attente || 0) + '</b><span>À préparer</span></div>' +
-        '<div class="g-chiffre"><b>' + (c.livrees || 0) + '</b><span>Livrées</span></div>' +
+      '<div class="g-chiffres" aria-label="Indicateurs du tableau de bord">' +
+        '<button class="g-chiffre" type="button" data-gcarte="ca" aria-label="Voir les commandes prises en compte dans le chiffre d&#39;affaires">' +
+          '<b>' + euros(c.chiffre) + '</b><span>Chiffre d\'affaires</span><small>Voir le détail <i aria-hidden="true">↗</i></small></button>' +
+        '<button class="g-chiffre" type="button" data-gcarte="toutes" aria-label="Voir toutes les commandes">' +
+          '<b>' + (c.commandes || 0) + '</b><span>Commandes</span><small>Voir les commandes <i aria-hidden="true">↗</i></small></button>' +
+        '<button class="g-chiffre" type="button" data-gcarte="attente" aria-label="Voir les commandes à préparer">' +
+          '<b>' + (c.attente || 0) + '</b><span>À préparer</span><small>Voir les commandes <i aria-hidden="true">↗</i></small></button>' +
+        '<button class="g-chiffre" type="button" data-gcarte="livree" aria-label="Voir les commandes livrées">' +
+          '<b>' + (c.livrees || 0) + '</b><span>Livrées</span><small>Voir les commandes <i aria-hidden="true">↗</i></small></button>' +
       '</div>' +
       (r.avis_en_attente
         ? '<div class="bandeau bandeau--accent">' + r.avis_en_attente + ' avis en attente de validation. ' +
@@ -764,6 +775,13 @@
   }
   function ecrireAssignations(a) {
     try { localStorage.setItem(CLE_ASSIGN, JSON.stringify(a)); } catch (e) {}
+  }
+  function libererCommandesLivreur(code) {
+    var a = assignations();
+    Object.keys(a).forEach(function (ref) {
+      if (String(a[ref]) === String(code)) delete a[ref];
+    });
+    ecrireAssignations(a);
   }
 
   function rendreLivreurs() {
@@ -1397,6 +1415,16 @@
   document.addEventListener("click", function (e) {
     var t = e.target;
 
+    var carte = t.closest("[data-gcarte]");
+    if (carte) {
+      ETAT.filtre = carte.getAttribute("data-gcarte");
+      ETAT.onglet = "commandes";
+      rendre();
+      var cible = $("#gCorpsGestion");
+      if (cible && cible.scrollIntoView) cible.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
     var ong = t.closest("[data-onglet]");
     if (ong) { ETAT.onglet = ong.getAttribute("data-onglet"); rendre(); return; }
 
@@ -1463,16 +1491,19 @@
       var l0 = livreursPerso();
       var actif = lva.getAttribute("data-vers") === "1";
       l0.forEach(function (x) { if (x.code === lva.getAttribute("data-lvactif")) x.actif = actif; });
+      if (!actif) libererCommandesLivreur(lva.getAttribute("data-lvactif"));
       ecrireLivreurs(l0);
-      dire("Livreur " + (actif ? "relancé" : "coupé"), "ok");
+      dire(actif ? "Livreur relancé" : "Livreur désactivé : ses commandes sont libérées", "ok");
       rendreLivreurs();
       return;
     }
     var lvs = t.closest("[data-lvsuppr]");
     if (lvs) {
-      var l1 = livreursPerso().filter(function (x) { return x.code !== lvs.getAttribute("data-lvsuppr"); });
+      var codeRetire = lvs.getAttribute("data-lvsuppr");
+      var l1 = livreursPerso().filter(function (x) { return x.code !== codeRetire; });
+      libererCommandesLivreur(codeRetire);
       ecrireLivreurs(l1);
-      dire("Livreur retiré", "ok");
+      dire("Livreur retiré et commandes libérées", "ok");
       rendreLivreurs();
       return;
     }

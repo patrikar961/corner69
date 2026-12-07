@@ -2,14 +2,9 @@
    CORNER69 — NAVIGATION DU LIVREUR
    Chaque adresse propose trois applications, avec le bon lien
    pour chacune. Le livreur choisit celle qu'il a sur son
-   téléphone : Google Maps, Waze, ou « Circuit » (l'appli de
-   tournée, qui prend une liste d'arrêts).
-
-   Les schémas d'URL sont les plus larges possibles :
-   - Google Maps : lien universel maps.google.com, ouvert par
-     le navigateur ou par l'appli si elle est installée.
-   - Waze       : waze:// pour l'appli, repli sur waze.com/ul.
-   - Circuit    : circuit:// pour l'appli, repli sur le site.
+   téléphone : Google Maps ou Waze.
+   Les tournées restent organisées dans Corner69 ; aucun service
+   tiers n'est supposé installé sur le téléphone.
    ========================================================= */
 (function () {
   "use strict";
@@ -30,9 +25,7 @@
   function wazeAppUn(adresse) {
     return "waze://?q=" + encoder(adresse) + "&navigate=yes";
   }
-  function circuitUn(adresse) {
-    return "circuit://navigate?address=" + encoder(adresse);
-  }
+
 
   /* ---------- Une tournée entière --------------------------- */
   /* Google : jusqu'à 10 étapes encadrantes. */
@@ -46,10 +39,7 @@
   function wazeTournee(adresses) {
     return wazeUn(adresses[0] || "");
   }
-  /* Circuit : la liste complète des arrêts, dans l'ordre. */
-  function circuitTournee(adresses) {
-    return "circuit://route?stops=" + adresses.map(encoder).join("|");
-  }
+
 
   var APPS = [
     {
@@ -69,14 +59,6 @@
       tournee: wazeTournee,
       note: "Une destination à la fois, avec le trafic en direct."
     },
-    {
-      cle: "circuit",
-      nom: "Circuit",
-      emoji: "🧭",
-      un: circuitUn,
-      tournee: circuitTournee,
-      note: "Pour organiser la tournée, arrêt par arrêt."
-    }
   ];
 
   function adresseDe(c) {
@@ -132,6 +114,5 @@
     googleUn: googleUn,
     wazeUn: wazeUn,
     wazeAppUn: wazeAppUn,
-    circuitUn: circuitUn
   };
 })();

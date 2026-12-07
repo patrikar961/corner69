@@ -268,8 +268,8 @@ img{max-width:100%;display:block}
   display:grid;place-items:center;font-size:21px;overflow:hidden;
 }
 .ligne__ico img{width:100%;height:100%;object-fit:contain;background:var(--c-carte2)}
-.ligne__nom{font-size:13.5px;font-weight:700;margin:0 0 2px}
-.ligne__meta{font-size:11.5px;color:var(--c-doux)}
+.ligne__nom{display:block;font-size:13.5px;font-weight:700;margin:0 0 2px;min-width:0;overflow-wrap:anywhere}
+.ligne__meta{display:block;font-size:11.5px;color:var(--c-doux);white-space:nowrap}
 .ligne__cote{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .ligne__retirer{font-size:11px;color:var(--c-doux);text-decoration:underline}
 
@@ -666,3 +666,9 @@ img{max-width:100%;display:block}
   transition:background .2s ease,transform .2s ease;
 }
 .banniere__points i.actif{background:var(--c-accent);transform:scale(1.25)}
+
+/* Messages du livreur visibles dans le suivi client */
+.note-livreur-client{padding:11px 0;border-top:1px solid var(--c-trait,rgba(255,255,255,.09))}
+.note-livreur-client:first-of-type{border-top:0}
+.note-livreur-client p{margin:0 0 5px;line-height:1.5;overflow-wrap:anywhere}
+.note-livreur-client small{display:block;color:var(--c-doux);font-size:11px}

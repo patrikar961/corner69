@@ -56,3 +56,53 @@ Source : archive `corner69-v4-corrige.zip` fournie dans cette conversation.
 ## Verdict
 
 Cette archive est une base de démonstration avancée et structurée. Elle n'est pas certifiée « 100 % fonctionnelle » ni prête pour une exploitation commerciale réelle tant que les essais Supabase, notifications, multi-appareils et parcours mobiles ci-dessus n'ont pas été réussis.
+
+
+## Correctifs ergonomiques et sécurité V7 — 7 décembre 2026
+
+- Les raccourcis du tableau de bord restent des boutons accessibles au clavier et au tactile.
+- Les cartes produits/livreurs de l'espace gestion passent en disposition mobile sur deux lignes pour éviter les colonnes écrasées.
+- Les valeurs des graphiques s'adaptent aux petits écrans et ne doivent plus provoquer de débordement horizontal.
+- Le fournisseur « Circuit » a été retiré de la navigation ; Google Maps et Waze restent proposés.
+- L'espace livreur en démo n'affiche plus toutes les commandes en l'absence d'affectation.
+- Le SQL ajoute `livreur_code` et `tournee_position`, filtre la tournée par code affecté et refuse la modification d'une commande non attribuée.
+
+Limite : les affectations et l'ordre du vendeur sont encore stockés en localStorage dans cette archive ; le pont de synchronisation vendeur → Supabase → livreur reste à finaliser. Ne pas utiliser en production multi-appareils avant cette étape et la validation des politiques RLS.
+
+
+## Correctifs de finition locale — V9 recette avant Supabase — 7 décembre 2026
+
+### Corrections apportées
+
+- **Notes livreur → client (démo locale)** : ajout d'un champ de message sur chaque carte de livraison attribuée. Les messages sont horodatés, conservés dans le navigateur (historique limité aux 30 derniers messages par commande) et affichés dans le suivi client. Le libellé précise qu'il s'agit d'une visibilité locale, sans notification externe.
+- **Cycle de vie des livreurs** : la désactivation ou la suppression d'un livreur libère désormais les commandes qui lui étaient affectées afin qu'elles puissent être réattribuées.
+- **Suivi client** : ajout d'un bloc « Messages du livreur » qui ne s'affiche que lorsqu'un message existe.
+- **Documentation** : ajout d'un guide de lancement local et d'une recette manuelle avant branchement Supabase.
+
+### Contrôles effectués
+
+- `node --check` sur les fichiers JavaScript de l'application : réussi.
+- Vérification des équilibres d'accolades CSS : réussie.
+- Script `tests-local.py` : réussi (scripts locaux référencés, Supabase désactivé par défaut, quatre indicateurs cliquables, filtre d'affectation, libération des commandes, notes livreur-client et modes de service).
+- Vérification de l'absence de référence à `Circuit` dans les fichiers applicatifs : aucune référence fonctionnelle restante ; le nom apparaît uniquement dans cet historique d'audit.
+- Un test navigateur automatisé n'a pas pu être exécuté dans cet environnement : Chromium bloque la navigation locale avec `ERR_BLOCKED_BY_ADMINISTRATOR`. Les tests ci-dessus ne doivent donc pas être présentés comme une recette visuelle complète.
+
+### Matrice de recette actuelle
+
+| Domaine | État | Motif |
+|---|---|---|
+| Chargement des pages et scripts | VALIDÉ statiquement | Fichiers locaux présents, syntaxe JS vérifiée |
+| Indicateurs du tableau de bord cliquables | VALIDÉ statiquement | Boutons et délégation d'événement présents |
+| Commandes et suivi local | PARTIELLEMENT VALIDÉ | Parcours logique et stockage local présents ; pas de test navigateur de bout en bout |
+| Affectation et filtrage livreur | PARTIELLEMENT VALIDÉ | Filtrage par code et libération vérifiés statiquement ; pas de test multi-session navigateur |
+| Notes livreur → client | PARTIELLEMENT VALIDÉ | Stockage/affichage local implémentés ; pas de notification externe |
+| Images et vidéos | PARTIELLEMENT VALIDÉ | Code présent ; rendu réel multi-formats à vérifier sur appareil |
+| WhatsApp | PARTIELLEMENT VALIDÉ | Préremplissage/ouverture possible ; confirmation finale par l'utilisateur dans WhatsApp |
+| Paiement réel | NON VALIDÉ | Aucun prestataire de paiement connecté |
+| Supabase, authentification et RLS | NON VALIDÉ | Branchement volontairement reporté |
+| Synchronisation multi-appareils | NON VALIDÉ | `localStorage` est local au navigateur/origine |
+| Notifications Telegram | NON VALIDÉ | Nécessite Supabase Edge Function et secrets serveur |
+
+### Limites avant présentation commerciale
+
+Cette V9 est une **démo locale de recette**, pas une version de production. Les codes `corner69` et `1234` restent publics. Les notes livreur-client sont locales et ne partent pas vers un appareil client distinct. Les chiffres et commandes de démonstration peuvent être fictifs. Aucun paiement, notification distante, accès sécurisé ou contrôle RLS ne peut être certifié avant la configuration Supabase et les essais réels.

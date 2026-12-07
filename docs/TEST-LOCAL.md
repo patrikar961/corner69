@@ -1,0 +1,40 @@
+# CORNER69 — recette locale avant Supabase
+
+## Démarrage
+
+Depuis le dossier du projet :
+
+```bash
+python3 -m http.server 8000 --directory docs
+```
+
+Puis ouvrir `http://localhost:8000/lancer.html`.
+
+## Comptes de démonstration
+
+- Gestion et réglages : `corner69`
+- Livreur par défaut : `1234`
+
+Ces codes sont uniquement des codes de démonstration publics. Ils ne constituent pas une authentification sécurisée.
+
+## Parcours à essayer
+
+1. Dans la boutique, ajouter un produit au panier et créer une commande en mode Livraison.
+2. Dans Gestion → Commandes, vérifier que la commande est visible et que les statuts de paiement et de commande restent séparés.
+3. Dans Gestion → Chiffres, cliquer chaque indicateur : chiffre d'affaires, commandes, à préparer, livrées. Vérifier le filtre et la liste correspondante.
+4. Dans Gestion → Livreurs, affecter la commande au livreur `1234`.
+5. Dans l'espace Livreur, vérifier que seule la commande affectée apparaît.
+6. Envoyer un message au client depuis la carte de livraison.
+7. Dans la boutique → Suivi, ouvrir la commande et vérifier que le message du livreur apparaît avec son heure.
+8. Revenir dans Gestion → Livreurs, désactiver ou supprimer le livreur : les commandes doivent redevenir non affectées.
+9. Actualiser chaque page et vérifier que les données locales restent présentes.
+10. Refaire le parcours avec Meet-up et Envoi pour vérifier que ces modes ne sont pas envoyés par erreur dans la tournée locale.
+
+## Limites de certification
+
+- Le `localStorage` est propre à chaque navigateur et à chaque origine. Il ne synchronise pas deux appareils.
+- Les notes livreur → client ajoutées dans cette version sont un mécanisme de démonstration local ; elles ne déclenchent aucune notification externe.
+- Les identifiants de démonstration sont visibles dans le code.
+- Les appels WhatsApp ouvrent l'application ou le site WhatsApp : l'utilisateur doit confirmer l'envoi.
+- Aucune opération de paiement réel n'est effectuée.
+- L'authentification, les politiques RLS, les RPC et la synchronisation multi-appareils ne peuvent être validées qu'après branchement Supabase.

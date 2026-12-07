@@ -150,7 +150,9 @@
         p_frais: c.frais,
         p_total: c.total,
         p_paiement: c.paiement || "especes",
-        p_code_parrain: c.codeParrain || ""
+        p_code_parrain: c.codeParrain || "",
+        p_contact_canal: c.contact || "",
+        p_contact_valeur: c.contactValeur || ""
       };
       /* le client Telegram est envoyé par le WebView, jamais
          deviné par le serveur */
